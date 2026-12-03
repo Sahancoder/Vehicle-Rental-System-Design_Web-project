@@ -38,7 +38,7 @@ const authLimiter = rateLimit({
   },
 });
 
-// Limits wrong current-password guesses per logged-in user (successful changes are not counted)
+// Limits wrong current password guesses per logged-in user (successful changes are not counted)
 const passwordLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: process.env.NODE_ENV === 'test' ? 1000 : 10,
