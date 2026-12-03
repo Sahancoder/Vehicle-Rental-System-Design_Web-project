@@ -28,6 +28,16 @@ export function validateRentalDateRange(pickupStr: string, returnStr: string, al
     throw new AppError(400, 'INVALID_DATES', 'Pickup and return dates must be valid dates.');
   }
 
+  for (const [input, date] of [
+    [pickupStr, pickupDate],
+    [returnStr, returnDate],
+  ] as const) {
+    const dateOnly = input.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateOnly) && date.toISOString().slice(0, 10) !== dateOnly) {
+      throw new AppError(400, 'INVALID_DATES', 'Pickup and return dates must be valid dates.');
+    }
+  }
+
   const startOfTodayUtc = new Date();
   startOfTodayUtc.setUTCHours(0, 0, 0, 0);
 

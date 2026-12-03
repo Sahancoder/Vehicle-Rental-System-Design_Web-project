@@ -5,10 +5,27 @@ import { apiRequest } from '../../services/api';
 import { VehicleCard } from '../../components/VehicleCard';
 import { EmptyState } from '../../components/UiPrimitives';
 
+function formatLocalDate(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 function dateOffset(days: number) {
   const d = new Date();
   d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  return formatLocalDate(d);
+}
+
+function nextDate(date: string) {
+  if (!date) {
+    return dateOffset(1);
+  }
+
+  const d = new Date(`${date}T00:00:00`);
+  d.setDate(d.getDate() + 1);
+  return formatLocalDate(d);
 }
 
 export function AvailabilityPage() {
@@ -26,15 +43,21 @@ export function AvailabilityPage() {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setResult(null);
     try {
       const res = await apiRequest<{
         rentalDays: number;
         count: number;
         vehicles: VehicleDto[];
-      }>(`/availability?pickupDate=${pickupDate}&returnDate=${returnDate}`);
+      }>(
+        `/availability?${new URLSearchParams({
+          pickupDate,
+          returnDate,
+        }).toString()}`,
+      );
       setResult(res.data);
-    } catch (err: any) {
-      setError(err?.message || 'Unable to check availability.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Unable to check availability.');
     } finally {
       setLoading(false);
     }
@@ -57,9 +80,9 @@ export function AvailabilityPage() {
             type="date"
             value={pickupDate}
             min={dateOffset(0)}
+            required
             onChange={(e) => setPickupDate(e.target.value)}
             className="input-field"
-            required
           />
         </div>
         <div>
@@ -67,7 +90,7 @@ export function AvailabilityPage() {
           <input
             type="date"
             value={returnDate}
-            min={pickupDate}
+            min={nextDate(pickupDate)}
             onChange={(e) => setReturnDate(e.target.value)}
             className="input-field"
             required
