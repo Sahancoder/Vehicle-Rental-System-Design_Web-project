@@ -5,16 +5,19 @@ import { prisma } from '../../apps/backend/src/database/prisma.js';
 
 function futureDate(daysAhead: number) {
   const date = new Date();
+  // Use UTC arithmetic to keep API date strings consistent across machine time zones.
   date.setUTCDate(date.getUTCDate() + daysAhead);
   return date.toISOString().slice(0, 10);
 }
 
 function asUtcDate(date: string) {
+  // Match the UTC-midnight timestamps stored for date-only rental periods.
   return new Date(`${date}T00:00:00.000Z`);
 }
 
 describe('Availability REST API', () => {
   const app = createApp();
+  // Unique fixture names prevent collisions with parallel or repeated test runs.
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   let vehicleId: string;
 
@@ -46,6 +49,7 @@ describe('Availability REST API', () => {
   });
 
   afterEach(async () => {
+    // Remove dependent records before the next case so each request starts clean.
     await prisma.booking.deleteMany({ where: { vehicleId } });
     await prisma.maintenance.deleteMany({ where: { vehicleId } });
     await prisma.user.deleteMany({ where: { email: `availability-${suffix}@test-drivego.lk` } });
@@ -63,6 +67,7 @@ describe('Availability REST API', () => {
     const invalidDate = await request(app)
       .get('/api/v1/availability')
       .query({ pickupDate: '2099-02-31', returnDate: '2099-03-05' });
+    // Invalid calendar dates must be rejected rather than silently normalized.
     expect(invalidDate.status).toBe(400);
     expect(invalidDate.body.error.code).toBe('INVALID_DATES');
   });
@@ -115,6 +120,7 @@ describe('Availability REST API', () => {
     const bookingAdjacent = await request(app)
       .post('/api/v1/availability/check')
       .send({ vehicleId, pickupDate: bookingEnd, returnDate: futureDate(36) });
+    // Starting on the booking's exclusive return date is back-to-back, not a conflict.
     expect(bookingAdjacent.status).toBe(200);
     expect(bookingAdjacent.body.data.available).toBe(true);
 
@@ -128,6 +134,7 @@ describe('Availability REST API', () => {
     const maintenanceAdjacent = await request(app)
       .post('/api/v1/availability/check')
       .send({ vehicleId, pickupDate: maintenanceEnd, returnDate: futureDate(41) });
+    // The same half-open boundary applies when maintenance ends.
     expect(maintenanceAdjacent.status).toBe(200);
     expect(maintenanceAdjacent.body.data.available).toBe(true);
 
