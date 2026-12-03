@@ -1,8 +1,15 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { UserPlus } from 'lucide-react';
+import { Eye, EyeOff, UserPlus } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
+
+function getErrorMessages(err: any): string[] {
+  const fieldErrors = Object.values(err?.details || {})
+    .flat()
+    .filter((message): message is string => typeof message === 'string');
+  return fieldErrors.length > 0 ? fieldErrors : [err?.message || 'Registration failed.'];
+}
 
 export function RegisterPage() {
   const { register } = useAuth();
@@ -13,19 +20,25 @@ export function RegisterPage() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('+94 77 ');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (password !== confirmPassword) {
+      setErrors(['Passwords do not match.']);
+      return;
+    }
     setSubmitting(true);
-    setError(null);
+    setErrors([]);
     try {
       await register({ fullName, email, phone, password });
       toast('Account created! Welcome to DriveGo.', 'success');
       navigate('/customer', { replace: true });
     } catch (err: any) {
-      setError(err?.message || 'Registration failed.');
+      setErrors(getErrorMessages(err));
     } finally {
       setSubmitting(false);
     }
@@ -80,20 +93,45 @@ export function RegisterPage() {
           </div>
           <div>
             <label className="label">Password</label>
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Min 8 chars, uppercase, lowercase, number"
+                className="input-field pr-10"
+                required
+                minLength={8}
+                autoComplete="new-password"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((visible) => !visible)}
+                className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-navy-900"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+          <div>
+            <label className="label">Confirm Password</label>
             <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Min 8 chars, uppercase, lowercase, number"
+              type={showPassword ? 'text' : 'password'}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Type the same password again"
               className="input-field"
               required
-              minLength={8}
+              autoComplete="new-password"
             />
           </div>
 
-          {error && (
+          {errors.length > 0 && (
             <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
-              {error}
+              {errors.map((message) => (
+                <p key={message}>{message}</p>
+              ))}
             </div>
           )}
 
