@@ -134,7 +134,7 @@ export async function updateUserPassword(
 
   const passwordHash = await bcrypt.hash(input.newPassword, 10);
 
-  // Save the new password and log the user out of every other device in one step
+  // Save the new password and log the users out of every other device in one step
   await prisma.$transaction([
     prisma.user.update({
       where: { id: userId },
