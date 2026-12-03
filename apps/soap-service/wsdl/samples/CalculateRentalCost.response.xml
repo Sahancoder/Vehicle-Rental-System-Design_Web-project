@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope
+  xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
+  xmlns:tns="http://drivego.lk/soap/rental">
+  <soap:Body>
+    <tns:CalculateRentalCostResponse>
+      <tns:dailyRate>1350000</tns:dailyRate>
+      <tns:rentalDays>7</tns:rentalDays>
+      <tns:rentalCharge>9450000</tns:rentalCharge>
+      <tns:serviceFee>472500</tns:serviceFee>
+      <tns:subtotal>9922500</tns:subtotal>
+      <tns:discount>945000</tns:discount>
+      <tns:discountReason>Weekly rental discount (10% for 7-13 days)</tns:discountReason>
+      <tns:securityDeposit>2500000</tns:securityDeposit>
+      <tns:totalAmount>11477500</tns:totalAmount>
+      <tns:currency>LKR</tns:currency>
+    </tns:CalculateRentalCostResponse>
+  </soap:Body>
+</soap:Envelope>

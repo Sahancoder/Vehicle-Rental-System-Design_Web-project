@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+npm-debug.log*
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+.local/
+.runtime/
+
+# Databases
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+prisma/*.db
+prisma/*.db-*
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Testing & Coverage
+coverage/
+playwright-report/
+test-results/
+
+# Logs & Backups
+logs/
+*.log
+backups/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/settings.json
+*.zip

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<soap:Envelope
+  xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
+  xmlns:tns="http://drivego.lk/soap/rental">
+  <soap:Header/>
+  <soap:Body>
+    <tns:CalculateRentalCostRequest>
+      <tns:dailyRate>1350000</tns:dailyRate>
+      <tns:rentalDays>7</tns:rentalDays>
+      <tns:baseDeposit>2500000</tns:baseDeposit>
+      <tns:categoryName>Hybrid &amp; Sedan</tns:categoryName>
+      <tns:promoCode>SUSL10</tns:promoCode>
+    </tns:CalculateRentalCostRequest>
+  </soap:Body>
+</soap:Envelope>

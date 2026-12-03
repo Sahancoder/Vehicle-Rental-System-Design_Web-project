@@ -1,0 +1,49 @@
+name: DriveGo CI
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+
+jobs:
+  validate-and-test:
+    runs-on: ubuntu-latest
+    env:
+      NODE_ENV: test
+      DATABASE_URL: file:./test-ci.db
+      SESSION_SECRET: ci-drivego-session-secret-key-2026
+      CSRF_SECRET: ci-drivego-csrf-secret-2026
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build shared package
+        run: npm run build:shared
+
+      - name: Generate Prisma client
+        run: npm run prisma:generate
+
+      - name: Apply database migrations to isolated test DB
+        run: npm run prisma:migrate
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript type checks
+        run: npm run typecheck
+
+      - name: Run Unit, REST API, SOAP, and Concurrency tests
+        run: npm test
+
+      - name: Build all applications
+        run: npm run build

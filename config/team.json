@@ -1,0 +1,232 @@
+{
+  "project": "DriveGo - Online Vehicle Rental and Reservation System",
+  "university": "Sabaragamuwa University of Sri Lanka",
+  "faculty": "Faculty of Computing",
+  "module": "IS 7108 - Web Service Technology",
+  "repositoryUrl": "https://github.com/Sahancoder/Vehicle-Rental-System-Design_Web-project.git",
+  "invitationsUrl": "https://github.com/Sahancoder/Vehicle-Rental-System-Design_Web-project/invitations",
+  "defaultBaseBranch": "develop",
+  "protectedBranches": ["main", "develop"],
+  "sharedIntegrationPaths": [
+    "package.json",
+    "package-lock.json",
+    "tsconfig.base.json",
+    "eslint.config.mjs",
+    "prisma/schema.prisma",
+    "packages/shared/",
+    "apps/frontend/src/app/",
+    "apps/frontend/src/index.css",
+    "apps/backend/src/server.ts",
+    "apps/backend/src/app.ts",
+    "apps/backend/src/config/",
+    ".env.example",
+    ".github/workflows/",
+    "config/team.json",
+    "CODEOWNERS"
+  ],
+  "restrictedPatterns": [
+    ".env",
+    ".env.*",
+    "*.db",
+    "*.db-journal",
+    "*.sqlite",
+    "*.sqlite3",
+    "*.pem",
+    "*.key",
+    ".local/*",
+    ".runtime/*",
+    "logs/*",
+    "backups/*"
+  ],
+  "members": [
+    {
+      "id": "01",
+      "script": "01-core.bat",
+      "name": "Sahan (Core Leader)",
+      "email": "hmsvhettiarachchi@std.foc.sab.ac.lk",
+      "indexNumber": "TBD",
+      "githubUsername": "Sahancoder",
+      "module": "Architecture and Integration",
+      "branch": "feature/core",
+      "allowedPaths": [
+        "package.json",
+        "package-lock.json",
+        "tsconfig.base.json",
+        "prisma/",
+        "packages/shared/",
+        "apps/backend/src/server.ts",
+        "apps/backend/src/app.ts",
+        "apps/backend/src/config/",
+        "apps/backend/src/middleware/",
+        "apps/backend/src/database/",
+        "apps/backend/src/utils/",
+        "apps/frontend/src/app/",
+        "apps/frontend/src/components/",
+        "apps/frontend/src/layouts/",
+        "apps/frontend/src/services/",
+        "apps/frontend/src/hooks/",
+        "apps/frontend/src/types/",
+        "scripts/",
+        "config/",
+        ".github/",
+        "docs/",
+        "postman/"
+      ]
+    },
+    {
+      "id": "02",
+      "script": "02-pasandhi-auth.bat",
+      "name": "Pasandhi",
+      "email": "kpbperera655@gmail.com",
+      "indexNumber": "TBD",
+      "githubUsername": "TBD",
+      "module": "Authentication",
+      "branch": "feature/auth",
+      "allowedPaths": [
+        "apps/backend/src/modules/auth/",
+        "apps/frontend/src/modules/auth/",
+        "tests/unit/auth/",
+        "tests/integration/auth.test.ts",
+        "docs/modules/auth.md"
+      ]
+    },
+    {
+      "id": "03",
+      "script": "03-ashan-vehicles.bat",
+      "name": "Ashan",
+      "email": "TBD",
+      "indexNumber": "TBD",
+      "githubUsername": "TBD",
+      "module": "Vehicle Management",
+      "branch": "feature/vehicles",
+      "allowedPaths": [
+        "apps/backend/src/modules/vehicles/",
+        "apps/frontend/src/modules/vehicles/",
+        "apps/frontend/public/images/",
+        "tests/unit/vehicles/",
+        "tests/integration/vehicles.test.ts",
+        "docs/modules/vehicles.md"
+      ]
+    },
+    {
+      "id": "04",
+      "script": "04-dasini-search.bat",
+      "name": "Dasini",
+      "email": "dasinijayakody@gmail.com",
+      "indexNumber": "TBD",
+      "githubUsername": "TBD",
+      "module": "Search and Filtering",
+      "branch": "feature/search",
+      "allowedPaths": [
+        "apps/backend/src/modules/search/",
+        "apps/frontend/src/modules/search/",
+        "tests/unit/search/",
+        "tests/integration/search.test.ts",
+        "docs/modules/search.md"
+      ]
+    },
+    {
+      "id": "05",
+      "script": "05-dilini-availability.bat",
+      "name": "Dilini",
+      "email": "dilinichethi2@gmail.com",
+      "indexNumber": "TBD",
+      "githubUsername": "TBD",
+      "module": "Availability",
+      "branch": "feature/availability",
+      "allowedPaths": [
+        "apps/backend/src/modules/availability/",
+        "apps/frontend/src/modules/availability/",
+        "tests/unit/availability/",
+        "tests/integration/availability.test.ts",
+        "docs/modules/availability.md"
+      ]
+    },
+    {
+      "id": "06",
+      "script": "06-kaumadi-bookings.bat",
+      "name": "Kaumadi",
+      "email": "kaumadiama77@gmail.com",
+      "indexNumber": "TBD",
+      "githubUsername": "TBD",
+      "module": "Bookings",
+      "branch": "feature/bookings",
+      "allowedPaths": [
+        "apps/backend/src/modules/bookings/",
+        "apps/frontend/src/modules/bookings/",
+        "tests/unit/bookings/",
+        "tests/integration/bookings.test.ts",
+        "docs/modules/bookings.md"
+      ]
+    },
+    {
+      "id": "07",
+      "script": "07-maneka-pricing.bat",
+      "name": "Maneka",
+      "email": "manekapiyumawali2099@gmail.com",
+      "indexNumber": "TBD",
+      "githubUsername": "TBD",
+      "module": "SOAP Pricing",
+      "branch": "feature/pricing",
+      "allowedPaths": [
+        "apps/soap-service/",
+        "apps/backend/src/modules/pricing/",
+        "apps/frontend/src/modules/pricing/",
+        "tests/unit/pricing/",
+        "tests/integration/soap.test.ts",
+        "docs/modules/pricing.md"
+      ]
+    },
+    {
+      "id": "08",
+      "script": "08-narmada-payments.bat",
+      "name": "Narmada",
+      "email": "narmadagunathilaka9@gmail.com",
+      "indexNumber": "TBD",
+      "githubUsername": "TBD",
+      "module": "Payments",
+      "branch": "feature/payments",
+      "allowedPaths": [
+        "apps/backend/src/modules/payments/",
+        "apps/frontend/src/modules/payments/",
+        "tests/unit/payments/",
+        "tests/integration/payments.test.ts",
+        "docs/modules/payments.md"
+      ]
+    },
+    {
+      "id": "09",
+      "script": "09-naveen-admin.bat",
+      "name": "Naveen",
+      "email": "TBD",
+      "indexNumber": "TBD",
+      "githubUsername": "naveensanjula975",
+      "module": "Admin Dashboard",
+      "branch": "feature/admin",
+      "allowedPaths": [
+        "apps/backend/src/modules/admin/",
+        "apps/frontend/src/modules/admin/",
+        "tests/unit/admin/",
+        "tests/integration/admin.test.ts",
+        "docs/modules/admin.md"
+      ]
+    },
+    {
+      "id": "10",
+      "script": "10-yeshika-customer.bat",
+      "name": "Yeshika",
+      "email": "yeshikaavishki22@gmail.com",
+      "indexNumber": "TBD",
+      "githubUsername": "TBD",
+      "module": "Customer Dashboard",
+      "branch": "feature/customer",
+      "allowedPaths": [
+        "apps/backend/src/modules/customer/",
+        "apps/frontend/src/modules/customer/",
+        "tests/unit/customer/",
+        "tests/integration/customer.test.ts",
+        "docs/modules/customer.md"
+      ]
+    }
+  ]
+}

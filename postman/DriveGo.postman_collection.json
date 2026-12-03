@@ -1,0 +1,201 @@
+{
+  "info": {
+    "name": "DriveGo Vehicle Rental System (REST + SOAP)",
+    "description": "Importable Postman collection for IS 7108 Web Service Technology live demonstration. Uses localhost environment variables and zero hardcoded credentials.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Health & Service Discovery",
+      "item": [
+        {
+          "name": "GET REST Health",
+          "request": { "method": "GET", "url": "{{restBaseUrl}}/health" }
+        },
+        {
+          "name": "GET All Services Health (REST + DB + SOAP)",
+          "request": { "method": "GET", "url": "{{restBaseUrl}}/health/services" }
+        },
+        {
+          "name": "GET SOAP WSDL Document",
+          "request": { "method": "GET", "url": "{{wsdlUrl}}" }
+        }
+      ]
+    },
+    {
+      "name": "2. Authentication",
+      "item": [
+        {
+          "name": "POST Register Customer",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Demo Student\",\n  \"email\": \"demo.student@example.lk\",\n  \"phone\": \"+94 77 555 1234\",\n  \"password\": \"DemoPass123\"\n}"
+            },
+            "url": "{{restBaseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "POST Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}"
+            },
+            "url": "{{restBaseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "GET Current User",
+          "request": { "method": "GET", "url": "{{restBaseUrl}}/auth/me" }
+        }
+      ]
+    },
+    {
+      "name": "3. Vehicles, Search & Availability",
+      "item": [
+        {
+          "name": "GET Vehicles",
+          "request": { "method": "GET", "url": "{{restBaseUrl}}/vehicles?limit=12" }
+        },
+        {
+          "name": "GET Search Vehicles (Hybrid Automatic)",
+          "request": {
+            "method": "GET",
+            "url": "{{restBaseUrl}}/vehicles/search?fuelType=HYBRID&transmission=AUTOMATIC"
+          }
+        },
+        {
+          "name": "POST Check Availability",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleId\": \"{{vehicleId}}\",\n  \"pickupDate\": \"2027-01-10\",\n  \"returnDate\": \"2027-01-15\"\n}"
+            },
+            "url": "{{restBaseUrl}}/availability/check"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Pricing (REST -> SOAP) & Direct SOAP XML",
+      "item": [
+        {
+          "name": "POST REST Pricing Quote (Consumes SOAP)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleId\": \"{{vehicleId}}\",\n  \"pickupDate\": \"2027-01-10\",\n  \"returnDate\": \"2027-01-17\",\n  \"promoCode\": \"SUSL10\",\n  \"includeSoapTrace\": true\n}"
+            },
+            "url": "{{restBaseUrl}}/pricing/quote"
+          }
+        },
+        {
+          "name": "SOAP CalculateRentalCost (Direct XML)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "text/xml; charset=utf-8" },
+              { "key": "SOAPAction", "value": "\"http://drivego.lk/soap/rental/CalculateRentalCost\"" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:tns=\"http://drivego.lk/soap/rental\">\n  <soap:Body>\n    <tns:CalculateRentalCostRequest>\n      <tns:dailyRate>1350000</tns:dailyRate>\n      <tns:rentalDays>7</tns:rentalDays>\n      <tns:baseDeposit>2500000</tns:baseDeposit>\n      <tns:categoryName>Hybrid &amp; Sedan</tns:categoryName>\n      <tns:promoCode>SUSL10</tns:promoCode>\n    </tns:CalculateRentalCostRequest>\n  </soap:Body>\n</soap:Envelope>"
+            },
+            "url": "{{soapUrl}}"
+          }
+        },
+        {
+          "name": "SOAP GetPricingPolicy (Direct XML)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "text/xml; charset=utf-8" },
+              { "key": "SOAPAction", "value": "\"http://drivego.lk/soap/rental/GetPricingPolicy\"" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:tns=\"http://drivego.lk/soap/rental\">\n  <soap:Body>\n    <tns:GetPricingPolicyRequest/>\n  </soap:Body>\n</soap:Envelope>"
+            },
+            "url": "{{soapUrl}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Bookings, Payments & Error Cases",
+      "item": [
+        {
+          "name": "POST Create Booking",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleId\": \"{{vehicleId}}\",\n  \"pickupDate\": \"2027-01-10\",\n  \"returnDate\": \"2027-01-14\",\n  \"pickupLocation\": \"Colombo City Office (Colombo 03)\",\n  \"returnLocation\": \"Colombo City Office (Colombo 03)\"\n}"
+            },
+            "url": "{{restBaseUrl}}/bookings"
+          }
+        },
+        {
+          "name": "POST Simulated Payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": \"{{bookingId}}\",\n  \"method\": \"ONLINE_DEMO\",\n  \"simulateOutcome\": \"SUCCESS\",\n  \"idempotencyKey\": \"postman-demo-pay-001\"\n}"
+            },
+            "url": "{{restBaseUrl}}/payments"
+          }
+        },
+        {
+          "name": "PATCH Cancel Booking",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "X-Requested-With", "value": "XMLHttpRequest" }],
+            "url": "{{restBaseUrl}}/bookings/{{bookingId}}/cancel"
+          }
+        },
+        {
+          "name": "Error Case - 422 Validation Error",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Requested-With", "value": "XMLHttpRequest" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{restBaseUrl}}/availability/check"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions
+  name="RentalPricingService"
+  targetNamespace="http://drivego.lk/soap/rental"
+  xmlns="http://schemas.xmlsoap.org/wsdl/"
+  xmlns:tns="http://drivego.lk/soap/rental"
+  xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+  <types>
+    <xsd:schema targetNamespace="http://drivego.lk/soap/rental" elementFormDefault="qualified">
+
+      <!-- CalculateRentalCost -->
+      <xsd:element name="CalculateRentalCostRequest">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="dailyRate" type="xsd:int"/>
+            <xsd:element name="rentalDays" type="xsd:int"/>
+            <xsd:element name="baseDeposit" type="xsd:int" minOccurs="0"/>
+            <xsd:element name="categoryName" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="promoCode" type="xsd:string" minOccurs="0"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="CalculateRentalCostResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="dailyRate" type="xsd:int"/>
+            <xsd:element name="rentalDays" type="xsd:int"/>
+            <xsd:element name="rentalCharge" type="xsd:int"/>
+            <xsd:element name="serviceFee" type="xsd:int"/>
+            <xsd:element name="subtotal" type="xsd:int"/>
+            <xsd:element name="discount" type="xsd:int"/>
+            <xsd:element name="discountReason" type="xsd:string"/>
+            <xsd:element name="securityDeposit" type="xsd:int"/>
+            <xsd:element name="totalAmount" type="xsd:int"/>
+            <xsd:element name="currency" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <!-- CalculateDiscount -->
+      <xsd:element name="CalculateDiscountRequest">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="rentalCharge" type="xsd:int"/>
+            <xsd:element name="rentalDays" type="xsd:int"/>
+            <xsd:element name="promoCode" type="xsd:string" minOccurs="0"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="CalculateDiscountResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="discountAmount" type="xsd:int"/>
+            <xsd:element name="discountRate" type="xsd:double"/>
+            <xsd:element name="reason" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <!-- CalculateSecurityDeposit -->
+      <xsd:element name="CalculateSecurityDepositRequest">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="rentalCharge" type="xsd:int"/>
+            <xsd:element name="baseDeposit" type="xsd:int" minOccurs="0"/>
+            <xsd:element name="categoryName" type="xsd:string" minOccurs="0"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="CalculateSecurityDepositResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="securityDeposit" type="xsd:int"/>
+            <xsd:element name="ruleApplied" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <!-- GetPricingPolicy -->
+      <xsd:element name="GetPricingPolicyRequest">
+        <xsd:complexType>
+          <xsd:sequence/>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="GetPricingPolicyResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="currency" type="xsd:string"/>
+            <xsd:element name="serviceFeeRate" type="xsd:double"/>
+            <xsd:element name="weeklyDiscountRate" type="xsd:double"/>
+            <xsd:element name="longTermDiscountRate" type="xsd:double"/>
+            <xsd:element name="defaultDepositPercent" type="xsd:double"/>
+            <xsd:element name="supportedPromoCodes" type="xsd:string"/>
+            <xsd:element name="policyVersion" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+    </xsd:schema>
+  </types>
+
+  <message name="CalculateRentalCostInput">
+    <part name="parameters" element="tns:CalculateRentalCostRequest"/>
+  </message>
+  <message name="CalculateRentalCostOutput">
+    <part name="parameters" element="tns:CalculateRentalCostResponse"/>
+  </message>
+
+  <message name="CalculateDiscountInput">
+    <part name="parameters" element="tns:CalculateDiscountRequest"/>
+  </message>
+  <message name="CalculateDiscountOutput">
+    <part name="parameters" element="tns:CalculateDiscountResponse"/>
+  </message>
+
+  <message name="CalculateSecurityDepositInput">
+    <part name="parameters" element="tns:CalculateSecurityDepositRequest"/>
+  </message>
+  <message name="CalculateSecurityDepositOutput">
+    <part name="parameters" element="tns:CalculateSecurityDepositResponse"/>
+  </message>
+
+  <message name="GetPricingPolicyInput">
+    <part name="parameters" element="tns:GetPricingPolicyRequest"/>
+  </message>
+  <message name="GetPricingPolicyOutput">
+    <part name="parameters" element="tns:GetPricingPolicyResponse"/>
+  </message>
+
+  <portType name="RentalPricingPortType">
+    <operation name="CalculateRentalCost">
+      <input message="tns:CalculateRentalCostInput"/>
+      <output message="tns:CalculateRentalCostOutput"/>
+    </operation>
+    <operation name="CalculateDiscount">
+      <input message="tns:CalculateDiscountInput"/>
+      <output message="tns:CalculateDiscountOutput"/>
+    </operation>
+    <operation name="CalculateSecurityDeposit">
+      <input message="tns:CalculateSecurityDepositInput"/>
+      <output message="tns:CalculateSecurityDepositOutput"/>
+    </operation>
+    <operation name="GetPricingPolicy">
+      <input message="tns:GetPricingPolicyInput"/>
+      <output message="tns:GetPricingPolicyOutput"/>
+    </operation>
+  </portType>
+
+  <binding name="RentalPricingSoapBinding" type="tns:RentalPricingPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+
+    <operation name="CalculateRentalCost">
+      <soap:operation soapAction="http://drivego.lk/soap/rental/CalculateRentalCost"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+    </operation>
+
+    <operation name="CalculateDiscount">
+      <soap:operation soapAction="http://drivego.lk/soap/rental/CalculateDiscount"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+    </operation>
+
+    <operation name="CalculateSecurityDeposit">
+      <soap:operation soapAction="http://drivego.lk/soap/rental/CalculateSecurityDeposit"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+    </operation>
+
+    <operation name="GetPricingPolicy">
+      <soap:operation soapAction="http://drivego.lk/soap/rental/GetPricingPolicy"/>
+      <input><soap:body use="literal"/></input>
+      <output><soap:body use="literal"/></output>
+    </operation>
+  </binding>
+
+  <service name="RentalPricingService">
+    <documentation>DriveGo Independent SOAP Rental Pricing Web Service (IS 7108)</documentation>
+    <port name="RentalPricingPort" binding="tns:RentalPricingSoapBinding">
+      <soap:address location="http://localhost:5001/soap/rental"/>
+    </port>
+  </service>
+</definitions>

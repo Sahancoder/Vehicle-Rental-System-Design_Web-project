@@ -1,0 +1,8 @@
+# DriveGo CODEOWNERS
+# Verified GitHub handles are active below; uncomment remaining handles once confirmed.
+
+/prisma/schema.prisma                  @Sahancoder
+/package.json                          @Sahancoder
+/packages/shared/                      @Sahancoder
+/apps/backend/src/modules/admin/       @naveensanjula975
+/apps/frontend/src/modules/admin/      @naveensanjula975

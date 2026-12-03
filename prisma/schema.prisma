@@ -1,0 +1,163 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String     @id @default(cuid())
+  fullName     String
+  email        String     @unique
+  phone        String
+  passwordHash String
+  role         String     @default("CUSTOMER") // ADMIN | CUSTOMER
+  status       String     @default("ACTIVE") // ACTIVE | SUSPENDED
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  bookings     Booking[]
+  auditLogs    AuditLog[]
+
+  @@index([role])
+  @@index([status])
+}
+
+model Session {
+  sid       String   @id
+  data      String
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model VehicleCategory {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  vehicles    Vehicle[]
+}
+
+model Vehicle {
+  id                 String          @id @default(cuid())
+  categoryId         String
+  category           VehicleCategory @relation(fields: [categoryId], references: [id])
+  registrationNumber String          @unique
+  brand              String
+  model              String
+  year               Int
+  description        String
+  transmission       String          // AUTOMATIC | MANUAL
+  fuelType           String          // PETROL | DIESEL | HYBRID | ELECTRIC
+  seatingCapacity    Int
+  dailyRate          Int             // LKR minor units (cents)
+  securityDeposit    Int             // LKR minor units (cents)
+  imageUrl           String
+  status             String          @default("ACTIVE") // ACTIVE | MAINTENANCE | INACTIVE
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  images             VehicleImage[]
+  bookings           Booking[]
+  maintenances       Maintenance[]
+
+  @@index([categoryId])
+  @@index([status])
+  @@index([brand])
+  @@index([dailyRate])
+}
+
+model VehicleImage {
+  id           String   @id @default(cuid())
+  vehicleId    String
+  vehicle      Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  imageUrl     String
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  @@index([vehicleId, displayOrder])
+}
+
+model Booking {
+  id                String    @id @default(cuid())
+  bookingReference  String    @unique
+  customerId        String
+  customer          User      @relation(fields: [customerId], references: [id])
+  vehicleId         String
+  vehicle           Vehicle   @relation(fields: [vehicleId], references: [id])
+  pickupDate        DateTime
+  returnDate        DateTime
+  rentalDays        Int
+  pickupLocation    String
+  returnLocation    String
+  dailyRateSnapshot Int       // LKR minor units
+  rentalCharge      Int       // LKR minor units
+  serviceFee        Int       // LKR minor units
+  discount          Int       // LKR minor units
+  deposit           Int       // LKR minor units
+  totalAmount       Int       // LKR minor units
+  bookingStatus     String    @default("PENDING_PAYMENT") // PENDING_PAYMENT | CONFIRMED | ACTIVE | COMPLETED | CANCELLED | EXPIRED
+  paymentStatus     String    @default("PENDING") // PENDING | PAID | FAILED | REFUNDED
+  expiresAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  payments          Payment[]
+
+  @@index([customerId])
+  @@index([vehicleId, pickupDate, returnDate])
+  @@index([bookingStatus])
+  @@index([expiresAt])
+}
+
+model Payment {
+  id               String   @id @default(cuid())
+  bookingId        String
+  booking          Booking  @relation(fields: [bookingId], references: [id])
+  paymentReference String   @unique
+  idempotencyKey   String?  @unique
+  amount           Int      // LKR minor units
+  method           String   // CASH | ONLINE_DEMO | BANK_TRANSFER_DEMO
+  status           String   @default("PENDING") // PENDING | PAID | FAILED | REFUNDED
+  isDemoPayment    Boolean  @default(true)
+  notes            String?
+  createdAt        DateTime @default(now())
+
+  @@index([bookingId])
+  @@index([status])
+}
+
+model Maintenance {
+  id        String   @id @default(cuid())
+  vehicleId String
+  vehicle   Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  startDate DateTime
+  endDate   DateTime
+  reason    String
+  status    String   @default("SCHEDULED") // SCHEDULED | IN_PROGRESS | COMPLETED | CANCELLED
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([vehicleId, startDate, endDate])
+  @@index([status])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  metadata   String?  // JSON string
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([entityType])
+  @@index([createdAt])
+}
