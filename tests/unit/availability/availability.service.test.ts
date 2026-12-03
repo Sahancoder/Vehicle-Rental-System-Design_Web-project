@@ -3,6 +3,7 @@ import { validateRentalDateRange } from '../../../apps/backend/src/modules/avail
 
 function futureDate(daysAhead: number) {
   const date = new Date();
+  // Use UTC dates so these test inputs stay stable across local time zones.
   date.setUTCDate(date.getUTCDate() + daysAhead);
   return date.toISOString().slice(0, 10);
 }
@@ -11,6 +12,7 @@ describe('Availability rental date validation', () => {
   it('accepts a valid future date-only range and calculates its duration', () => {
     const result = validateRentalDateRange(futureDate(10), futureDate(13));
 
+    // Rental duration counts whole days between the pickup and exclusive return dates.
     expect(result.rentalDays).toBe(3);
     expect(result.pickupDate.toISOString().slice(0, 10)).toBe(futureDate(10));
   });
@@ -18,6 +20,7 @@ describe('Availability rental date validation', () => {
   it('rejects impossible calendar dates instead of normalizing them', () => {
     const year = new Date().getUTCFullYear() + 1;
 
+    // JavaScript date parsing may normalize February 31; validation must reject it.
     expect(() => validateRentalDateRange(`${year}-02-31`, `${year}-03-03`)).toThrow(
       'Pickup and return dates must be valid dates.',
     );
