@@ -59,6 +59,7 @@ searchRouter.get('/search', async (req, res, next) => {
     if (pickupDateStr && returnDateStr) {
       await expireStalePendingBookings();
       const { pickupDate, returnDate } = validateRentalDateRange(pickupDateStr, returnDateStr);
+      // Half-open intervals allow back-to-back rentals without treating them as overlapping.
       where.bookings = {
         none: {
           bookingStatus: { in: ACTIVE_BLOCKING_BOOKING_STATUSES },
