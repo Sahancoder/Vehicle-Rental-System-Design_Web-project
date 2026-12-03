@@ -6,6 +6,7 @@ import { VehicleCard } from '../../components/VehicleCard';
 import { EmptyState } from '../../components/UiPrimitives';
 
 function formatLocalDate(date: Date) {
+  // Format in local time so date inputs don't shift a day through UTC conversion.
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
@@ -19,6 +20,7 @@ function dateOffset(days: number) {
 }
 
 function nextDate(date: string) {
+  // Rentals use an exclusive return date, so it must follow pickup by at least one day.
   if (!date) {
     return dateOffset(1);
   }
@@ -43,6 +45,7 @@ export function AvailabilityPage() {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    // Hide previous results while the new date range is being checked.
     setResult(null);
     try {
       const res = await apiRequest<{
@@ -50,6 +53,7 @@ export function AvailabilityPage() {
         count: number;
         vehicles: VehicleDto[];
       }>(
+        // URLSearchParams safely encodes both date query parameters.
         `/availability?${new URLSearchParams({
           pickupDate,
           returnDate,
