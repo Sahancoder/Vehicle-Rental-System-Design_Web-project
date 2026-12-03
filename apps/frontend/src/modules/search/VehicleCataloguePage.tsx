@@ -35,6 +35,7 @@ export function VehicleCataloguePage() {
     if (transmission) p.set('transmission', transmission);
     if (fuelType) p.set('fuelType', fuelType);
     if (seatingCapacity) p.set('seatingCapacity', seatingCapacity);
+    // The API stores daily rates in minor currency units, so convert the LKR input.
     if (minPriceLkr) p.set('minPrice', String(Number(minPriceLkr) * 100));
     if (maxPriceLkr) p.set('maxPrice', String(Number(maxPriceLkr) * 100));
     if (pickupDate && returnDate) {
