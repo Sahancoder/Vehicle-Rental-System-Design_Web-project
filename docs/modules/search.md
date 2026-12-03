@@ -28,6 +28,7 @@ blocking bookings or maintenance that overlap the requested interval. Intervals 
 `requestedStart < existingEnd && requestedEnd > existingStart`, so rentals that meet exactly
 at an endpoint do not overlap.
 
+<!-- Keep this guidance aligned with the route registration in the backend app. -->
 Register `/vehicles/search` before `/vehicles/:id` in Express. Otherwise, the parameterized
 vehicle route can consume the literal `search` segment as an ID.
 
