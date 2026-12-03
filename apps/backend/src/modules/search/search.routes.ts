@@ -38,10 +38,12 @@ searchRouter.get('/search', async (req, res, next) => {
     if (fuelType) where.fuelType = fuelType;
     if (minSeats && Number.isFinite(minSeats)) where.seatingCapacity = { gte: minSeats };
 
-    if ((minPrice && Number.isFinite(minPrice)) || (maxPrice && Number.isFinite(maxPrice))) {
+    const hasMinPrice = minPrice !== undefined && Number.isFinite(minPrice);
+    const hasMaxPrice = maxPrice !== undefined && Number.isFinite(maxPrice);
+    if (hasMinPrice || hasMaxPrice) {
       where.dailyRate = {
-        ...(minPrice ? { gte: minPrice } : {}),
-        ...(maxPrice ? { lte: maxPrice } : {}),
+        ...(hasMinPrice ? { gte: minPrice } : {}),
+        ...(hasMaxPrice ? { lte: maxPrice } : {}),
       };
     }
 

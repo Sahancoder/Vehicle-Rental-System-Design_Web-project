@@ -11,10 +11,12 @@ export function VehicleCataloguePage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [q, setQ] = useState(searchParams.get('q') || '');
+  const [brand, setBrand] = useState(searchParams.get('brand') || '');
   const [categoryId, setCategoryId] = useState(searchParams.get('categoryId') || '');
   const [transmission, setTransmission] = useState(searchParams.get('transmission') || '');
   const [fuelType, setFuelType] = useState(searchParams.get('fuelType') || '');
   const [seatingCapacity, setSeatingCapacity] = useState(searchParams.get('seatingCapacity') || '');
+  const [minPriceLkr, setMinPriceLkr] = useState(searchParams.get('minPriceLkr') || '');
   const [maxPriceLkr, setMaxPriceLkr] = useState(searchParams.get('maxPriceLkr') || '');
   const [pickupDate, setPickupDate] = useState(searchParams.get('pickupDate') || '');
   const [returnDate, setReturnDate] = useState(searchParams.get('returnDate') || '');
@@ -28,10 +30,12 @@ export function VehicleCataloguePage() {
   const buildQueryString = () => {
     const p = new URLSearchParams();
     if (q.trim()) p.set('q', q.trim());
+    if (brand.trim()) p.set('brand', brand.trim());
     if (categoryId) p.set('categoryId', categoryId);
     if (transmission) p.set('transmission', transmission);
     if (fuelType) p.set('fuelType', fuelType);
     if (seatingCapacity) p.set('seatingCapacity', seatingCapacity);
+    if (minPriceLkr) p.set('minPrice', String(Number(minPriceLkr) * 100));
     if (maxPriceLkr) p.set('maxPrice', String(Number(maxPriceLkr) * 100));
     if (pickupDate && returnDate) {
       p.set('pickupDate', pickupDate);
@@ -57,10 +61,12 @@ export function VehicleCataloguePage() {
 
   const resetFilters = () => {
     setQ('');
+    setBrand('');
     setCategoryId('');
     setTransmission('');
     setFuelType('');
     setSeatingCapacity('');
+    setMinPriceLkr('');
     setMaxPriceLkr('');
     setPickupDate('');
     setReturnDate('');
@@ -97,7 +103,7 @@ export function VehicleCataloguePage() {
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <label className="label text-xs">Keyword / Brand / Model</label>
+            <label className="label text-xs">Keyword / Model</label>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
               <input
@@ -108,6 +114,17 @@ export function VehicleCataloguePage() {
                 className="input-field pl-9"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="label text-xs">Brand</label>
+            <input
+              type="text"
+              value={brand}
+              onChange={(e) => setBrand(e.target.value)}
+              placeholder="e.g. Toyota"
+              className="input-field"
+            />
           </div>
 
           <div>
@@ -167,6 +184,19 @@ export function VehicleCataloguePage() {
               <option value="7">7+ Seats</option>
               <option value="12">12+ Seats (Van)</option>
             </select>
+          </div>
+
+          <div>
+            <label className="label text-xs">Min Daily Rate (LKR)</label>
+            <input
+              type="number"
+              min={0}
+              step={1000}
+              value={minPriceLkr}
+              onChange={(e) => setMinPriceLkr(e.target.value)}
+              placeholder="e.g. 5000"
+              className="input-field"
+            />
           </div>
 
           <div>
