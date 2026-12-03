@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   validateRentalDateRange: vi.fn(),
 }));
 
+// Isolate route filtering from database and availability-service state.
 vi.mock('../../../apps/backend/src/database/prisma.js', () => ({
   prisma: {
     vehicle: {
