@@ -1,66 +1,14 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Calculator, Code2, ArrowRight, Terminal } from 'lucide-react';
+import { Calculator, Code2, ArrowRight } from 'lucide-react';
 import { formatLkr, type PricingQuoteDto, type VehicleDto } from '@drivego/shared';
 import { apiRequest } from '../../services/api';
-
-// Thresholds are not part of the /pricing/policy response, so they are named here once.
-const WEEKLY_DISCOUNT_MIN_DAYS = 7;
-const LONG_TERM_DISCOUNT_MIN_DAYS = 14;
 
 function dateOffset(days: number) {
   const d = new Date();
   d.setDate(d.getDate() + days);
   return d.toISOString().slice(0, 10);
-}
-
-function addDays(dateStr: string, days: number) {
-  const d = new Date(dateStr);
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-// Accepts 0.05 or 5 and returns 5.
-function pct(rate: number) {
-  return Math.round((rate <= 1 ? rate * 100 : rate) * 100) / 100;
-}
-
-function friendlyError(err: unknown): string {
-  const e = err as any;
-  const code = e?.code || e?.rawBody?.error?.code || e?.rawBody?.code;
-  switch (code) {
-    case 'SOAP_UNAVAILABLE':
-      return 'The pricing service (port 5001) is not reachable. Start it with START.bat and try again.';
-    case 'SOAP_TIMEOUT':
-      return 'The pricing service took too long to respond. Please try again.';
-    case 'SOAP_SERVER_FAULT':
-    case 'SOAP_INVOCATION_ERROR':
-    case 'SOAP_BAD_RESPONSE':
-      return 'The pricing service returned an error. Please try again shortly.';
-    case 'VEHICLE_UNAVAILABLE':
-      return 'This vehicle is not available for rental.';
-    case 'VEHICLE_NOT_FOUND':
-      return 'Vehicle not found.';
-    default:
-      return e?.message || 'SOAP Pricing Service request failed.';
-  }
-}
-
-interface QuotedInputs {
-  pickupDate: string;
-  returnDate: string;
-  promoCode: string;
-}
-
-interface PricingPolicyResponse {
-  policy: {
-    serviceFeeRate: number;
-    weeklyDiscountRate: number;
-    longTermDiscountRate: number;
-    supportedPromoCodes: string;
-    policyVersion: string;
-  };
 }
 
 export function PricingCalculatorPage() {
@@ -70,66 +18,37 @@ export function PricingCalculatorPage() {
   const [promoCode, setPromoCode] = useState('SUSL10');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ quote: PricingQuoteDto; inputs: QuotedInputs } | null>(
-    null,
-  );
+  const [quote, setQuote] = useState<PricingQuoteDto | null>(null);
 
   const { data: vehicles } = useQuery({
     queryKey: ['vehicles', 'all-for-calc'],
-    queryFn: async () => {
-      const list = (await apiRequest<VehicleDto[]>('/vehicles?limit=50')).data;
-      const active = list.filter((v) => v.status === 'ACTIVE');
-      return active.length ? active : list;
-    },
+    queryFn: async () => (await apiRequest<VehicleDto[]>('/vehicles?limit=50')).data,
   });
-
-  const { data: policyData } = useQuery({
-    queryKey: ['pricing', 'policy'],
-    queryFn: async () => (await apiRequest<PricingPolicyResponse>('/pricing/policy')).data,
-    retry: false,
-  });
-  const policy = policyData?.policy;
-
-  const selectedId = vehicleId || vehicles?.[0]?.id || '';
-
-  const handlePickupChange = (value: string) => {
-    setPickupDate(value);
-    if (returnDate <= value) setReturnDate(addDays(value, 1));
-  };
 
   const handleCalculate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedId || loading) return;
-    const cleanPromo = promoCode.trim().toUpperCase();
+    const targetId = vehicleId || vehicles?.[0]?.id;
+    if (!targetId) return;
     setLoading(true);
     setError(null);
     try {
       const res = await apiRequest<PricingQuoteDto>('/pricing/quote', {
         method: 'POST',
         body: {
-          vehicleId: selectedId,
+          vehicleId: targetId,
           pickupDate,
           returnDate,
-          promoCode: cleanPromo || undefined,
+          promoCode: promoCode.trim() || undefined,
           includeSoapTrace: true,
         },
       });
-      setResult({ quote: res.data, inputs: { pickupDate, returnDate, promoCode: cleanPromo } });
-    } catch (err) {
-      setResult(null);
-      setError(friendlyError(err));
+      setQuote(res.data);
+    } catch (err: any) {
+      setError(err?.message || 'SOAP Pricing Service request failed.');
     } finally {
       setLoading(false);
     }
   };
-
-  const quote = result?.quote;
-  const quoted = result?.inputs;
-  const wsdlUrl = `${quote?.soapEndpoint || 'http://localhost:5001/soap/rental'}?wsdl`;
-  const checkoutParams = quoted
-    ? `pickupDate=${quoted.pickupDate}&returnDate=${quoted.returnDate}` +
-      (quoted.promoCode ? `&promoCode=${encodeURIComponent(quoted.promoCode)}` : '')
-    : '';
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
@@ -143,13 +62,6 @@ export function PricingCalculatorPage() {
           Authoritative rental rates are fetched from SQLite on the backend and computed via the
           independent SOAP <code>RentalPricingService</code> on port 5001.
         </p>
-        <Link
-          to="/inspector"
-          className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:underline"
-        >
-          <Terminal className="h-3.5 w-3.5" />
-          See the raw SOAP XML in the Web Service Inspector
-        </Link>
       </div>
 
       <div className="grid gap-8 lg:grid-cols-12">
@@ -157,7 +69,7 @@ export function PricingCalculatorPage() {
           <div>
             <label className="label">Select Vehicle</label>
             <select
-              value={selectedId}
+              value={vehicleId || vehicles?.[0]?.id || ''}
               onChange={(e) => setVehicleId(e.target.value)}
               className="input-field"
               required
@@ -177,7 +89,7 @@ export function PricingCalculatorPage() {
                 type="date"
                 value={pickupDate}
                 min={dateOffset(0)}
-                onChange={(e) => handlePickupChange(e.target.value)}
+                onChange={(e) => setPickupDate(e.target.value)}
                 className="input-field"
                 required
               />
@@ -187,7 +99,7 @@ export function PricingCalculatorPage() {
               <input
                 type="date"
                 value={returnDate}
-                min={addDays(pickupDate, 1)}
+                min={pickupDate}
                 onChange={(e) => setReturnDate(e.target.value)}
                 className="input-field"
                 required
@@ -196,41 +108,33 @@ export function PricingCalculatorPage() {
           </div>
 
           <div>
-            <label className="label">
-              Promo Code
-              {policy?.supportedPromoCodes ? ` (Try ${policy.supportedPromoCodes})` : ''}
-            </label>
+            <label className="label">Promo Code (Try SUSL10 or DRIVEGO5)</label>
             <input
               type="text"
               value={promoCode}
-              onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+              onChange={(e) => setPromoCode(e.target.value)}
               placeholder="Optional promo code"
               className="input-field uppercase"
             />
             <p className="mt-1 text-xs text-slate-500">
-              {policy
-                ? `Automatic discounts: ${pct(policy.weeklyDiscountRate)}% for ${WEEKLY_DISCOUNT_MIN_DAYS}+ days, ${pct(policy.longTermDiscountRate)}% for ${LONG_TERM_DISCOUNT_MIN_DAYS}+ days (policy ${policy.policyVersion}).`
-                : 'Automatic discounts for longer rentals are applied by the pricing service.'}
+              Automatic discounts: 10% for 7+ days, 15% for 14+ days.
             </p>
           </div>
 
-          <button type="submit" disabled={loading || !selectedId} className="btn-primary w-full">
+          <button type="submit" disabled={loading} className="btn-primary w-full">
             <Calculator className="h-4 w-4" />
             {loading ? 'Calling SOAP Service...' : 'Calculate Rental Quote'}
           </button>
 
           {error && (
-            <div
-              role="alert"
-              className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"
-            >
+            <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
               {error}
             </div>
           )}
         </form>
 
         <div className="lg:col-span-7">
-          {quote && quoted ? (
+          {quote ? (
             <div className="card p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
                 <div>
@@ -258,9 +162,7 @@ export function PricingCalculatorPage() {
                   <dd className="font-semibold text-slate-900">{formatLkr(quote.rentalCharge)}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-slate-600">
-                    Platform Service Fee{policy ? ` (${pct(policy.serviceFeeRate)}%)` : ''}
-                  </dt>
+                  <dt className="text-slate-600">Platform Service Fee (5%)</dt>
                   <dd className="font-semibold text-slate-900">{formatLkr(quote.serviceFee)}</dd>
                 </div>
                 <div className="flex justify-between text-emerald-700">
@@ -278,16 +180,21 @@ export function PricingCalculatorPage() {
               </dl>
 
               <div className="mt-6 flex flex-wrap gap-3">
-                <Link to={`/checkout/${quote.vehicleId}?${checkoutParams}`} className="btn-primary">
+                <Link
+                  to={`/checkout/${quote.vehicleId}?pickupDate=${pickupDate}&returnDate=${returnDate}&promoCode=${encodeURIComponent(promoCode)}`}
+                  className="btn-primary"
+                >
                   Reserve This Vehicle
                   <ArrowRight className="h-4 w-4" />
                 </Link>
-                <a href={wsdlUrl} target="_blank" rel="noreferrer" className="btn-secondary">
+                <a
+                  href="http://localhost:5001/soap/rental?wsdl"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-secondary"
+                >
                   View SOAP WSDL
                 </a>
-                <Link to="/inspector" className="btn-secondary">
-                  Inspect SOAP XML
-                </Link>
               </div>
             </div>
           ) : (
