@@ -2,24 +2,40 @@ import React from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Download, Printer, Car } from 'lucide-react';
-import { formatColomboDate, formatColomboDateTime, formatLkr, type BookingDto } from '@drivego/shared';
+import {
+  formatColomboDate,
+  formatColomboDateTime,
+  formatLkr,
+  type BookingDto,
+} from '@drivego/shared';
 import { apiRequest } from '../../services/api';
 import { ErrorState, StatusBadge } from '../../components/UiPrimitives';
 
 export function BookingReceiptPage() {
   const { id } = useParams<{ id: string }>();
 
-  const { data: booking, isLoading, isError, error, refetch } = useQuery({
+  const {
+    data: booking,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ['booking', id],
     queryFn: async () => (await apiRequest<BookingDto>(`/bookings/${id}`)).data,
     enabled: Boolean(id),
   });
 
+  const isPaid = booking?.paymentStatus === 'PAID';
+  const documentTitle = isPaid ? 'Booking Receipt' : 'Booking Summary';
+
   const handleDownload = () => {
     if (!booking) return;
     const text = [
       '====================================================',
-      '               DRIVEGO BOOKING RECEIPT              ',
+      isPaid
+        ? '               DRIVEGO BOOKING RECEIPT              '
+        : '               DRIVEGO BOOKING SUMMARY              ',
       '  Sabaragamuwa University of Sri Lanka - IS 7108    ',
       '====================================================',
       `Booking Reference : ${booking.bookingReference}`,
@@ -41,7 +57,9 @@ export function BookingReceiptPage() {
       `Booking Status    : ${booking.bookingStatus}`,
       `Payment Status    : ${booking.paymentStatus}`,
       '====================================================',
-      'Note: Local academic demonstration receipt.',
+      isPaid
+        ? 'Note: Local academic demonstration receipt.'
+        : 'Note: Payment not yet completed. This is not a receipt.',
       '',
     ].join('\n');
 
@@ -49,7 +67,7 @@ export function BookingReceiptPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `DriveGo-Receipt-${booking.bookingReference}.txt`;
+    a.download = `DriveGo-${isPaid ? 'Receipt' : 'Summary'}-${booking.bookingReference}.txt`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -72,7 +90,7 @@ export function BookingReceiptPage() {
         <div className="flex gap-2">
           <button type="button" onClick={handleDownload} className="btn-secondary text-xs">
             <Download className="h-4 w-4" />
-            Download Receipt
+            Download {documentTitle}
           </button>
           <button type="button" onClick={() => window.print()} className="btn-primary text-xs">
             <Printer className="h-4 w-4" />
@@ -89,7 +107,11 @@ export function BookingReceiptPage() {
             </div>
             <div>
               <h1 className="text-xl font-extrabold text-navy-900">DriveGo Sri Lanka</h1>
-              <p className="text-xs text-slate-500">Official Demonstration Booking Receipt</p>
+              <p className="text-xs text-slate-500">
+                {isPaid
+                  ? 'Official Demonstration Booking Receipt'
+                  : 'Booking Summary — payment not yet completed'}
+              </p>
             </div>
           </div>
           <div className="text-right">
