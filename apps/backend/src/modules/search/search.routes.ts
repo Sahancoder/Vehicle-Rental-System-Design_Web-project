@@ -38,10 +38,12 @@ searchRouter.get('/search', async (req, res, next) => {
     if (fuelType) where.fuelType = fuelType;
     if (minSeats && Number.isFinite(minSeats)) where.seatingCapacity = { gte: minSeats };
 
-    if ((minPrice && Number.isFinite(minPrice)) || (maxPrice && Number.isFinite(maxPrice))) {
+    const hasMinPrice = minPrice !== undefined && Number.isFinite(minPrice);
+    const hasMaxPrice = maxPrice !== undefined && Number.isFinite(maxPrice);
+    if (hasMinPrice || hasMaxPrice) {
       where.dailyRate = {
-        ...(minPrice ? { gte: minPrice } : {}),
-        ...(maxPrice ? { lte: maxPrice } : {}),
+        ...(hasMinPrice ? { gte: minPrice } : {}),
+        ...(hasMaxPrice ? { lte: maxPrice } : {}),
       };
     }
 
@@ -57,6 +59,7 @@ searchRouter.get('/search', async (req, res, next) => {
     if (pickupDateStr && returnDateStr) {
       await expireStalePendingBookings();
       const { pickupDate, returnDate } = validateRentalDateRange(pickupDateStr, returnDateStr);
+      // Half-open intervals allow back-to-back rentals without treating them as overlapping.
       where.bookings = {
         none: {
           bookingStatus: { in: ACTIVE_BLOCKING_BOOKING_STATUSES },
