@@ -23,6 +23,7 @@ export function AdminCategoriesPage() {
       setName('');
       setDescription('');
       queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: ['admin'] });
     },
     onError: (err: any) => toast(err?.message || 'Unable to create category.', 'error'),
   });
@@ -32,6 +33,7 @@ export function AdminCategoriesPage() {
     onSuccess: () => {
       toast('Category deleted.', 'success');
       queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: ['admin'] });
     },
     onError: (err: any) => toast(err?.message || 'Category is in use and cannot be deleted.', 'error'),
   });
