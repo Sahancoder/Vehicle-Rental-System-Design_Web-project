@@ -59,13 +59,15 @@ export async function authenticateUser(emailInput: string, password: string) {
   if (!user) {
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
   }
-  if (user.status !== 'ACTIVE') {
-    throw new AppError(403, 'ACCOUNT_SUSPENDED', 'Your account has been suspended. Contact support.');
-  }
 
   const valid = await bcrypt.compare(password, user.passwordHash);
   if (!valid) {
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
+  }
+
+  // Checked after the password so account status is only revealed to the account owner
+  if (user.status !== 'ACTIVE') {
+    throw new AppError(403, 'ACCOUNT_SUSPENDED', 'Your account has been suspended. Contact support.');
   }
 
   await writeAuditLog({
@@ -110,6 +112,7 @@ export async function updateUserProfile(userId: string, input: { fullName: strin
 export async function updateUserPassword(
   userId: string,
   input: { currentPassword: string; newPassword: string },
+  currentSessionId: string,
 ) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) {
@@ -121,11 +124,29 @@ export async function updateUserPassword(
     throw new AppError(400, 'INVALID_PASSWORD', 'Current password is incorrect.');
   }
 
+  if (input.newPassword === input.currentPassword) {
+    throw new AppError(
+      400,
+      'PASSWORD_UNCHANGED',
+      'New password must be different from the current password.',
+    );
+  }
+
   const passwordHash = await bcrypt.hash(input.newPassword, 10);
-  await prisma.user.update({
-    where: { id: userId },
-    data: { passwordHash },
-  });
+
+  // Save the new password and log the users out of every other device in one step
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    }),
+    prisma.session.deleteMany({
+      where: {
+        sid: { not: currentSessionId },
+        data: { contains: `"userId":"${userId}"` },
+      },
+    }),
+  ]);
 
   await writeAuditLog({
     userId,

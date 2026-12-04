@@ -38,6 +38,23 @@ const authLimiter = rateLimit({
   },
 });
 
+// Limits wrong current password guesses per logged in user (successful changes are not counted)
+const passwordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: process.env.NODE_ENV === 'test' ? 1000 : 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => (req as AuthenticatedRequest).currentUser!.id,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many password change attempts. Please try again later.',
+    },
+  },
+});
+
 authRouter.post('/register', authLimiter, validateBody(registerSchema), async (req, res, next) => {
   try {
     const user = await registerCustomer(req.body);
@@ -115,10 +132,11 @@ authRouter.patch(
 authRouter.patch(
   '/password',
   requireAuth,
+  passwordLimiter,
   validateBody(updatePasswordSchema),
   async (req: AuthenticatedRequest, res, next) => {
     try {
-      await updateUserPassword(req.currentUser!.id, req.body);
+      await updateUserPassword(req.currentUser!.id, req.body, req.sessionID);
       return sendSuccess(res, { updated: true }, 200, undefined, 'Password updated successfully.');
     } catch (err) {
       next(err);
