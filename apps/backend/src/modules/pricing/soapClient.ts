@@ -19,6 +19,9 @@ export interface SoapRentalCostResult {
   soapEndpoint: string;
 }
 
+// node-soap async methods resolve to [result, rawResponse, soapHeader, rawRequest]
+type SoapCallResult = [any, string, unknown, string];
+
 function getSoapWsdlUrl(): string {
   return process.env.SOAP_WSDL_URL || env.SOAP_WSDL_URL;
 }
@@ -27,41 +30,84 @@ function getSoapEndpointUrl(): string {
   return process.env.SOAP_SERVICE_URL || env.SOAP_SERVICE_URL;
 }
 
-async function createClientWithTimeout(): Promise<soap.Client> {
-  const wsdlUrl = getSoapWsdlUrl();
-  const timeoutMs = Number(process.env.SOAP_TIMEOUT_MS || env.SOAP_TIMEOUT_MS || 5000);
+function getTimeoutMs(): number {
+  return Number(process.env.SOAP_TIMEOUT_MS || env.SOAP_TIMEOUT_MS || 5000);
+}
 
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(
-        new AppError(
-          503,
-          'SOAP_TIMEOUT',
-          'The rental pricing SOAP service timed out while loading WSDL.',
-        ),
-      );
-    }, timeoutMs);
+const TIMEOUT_MESSAGE = 'The rental pricing service took too long to respond.';
+const UNAVAILABLE_MESSAGE = 'Rental pricing service is currently unavailable.';
 
-    soap
-      .createClientAsync(wsdlUrl, {
-        endpoint: getSoapEndpointUrl(),
-        wsdl_options: { timeout: timeoutMs },
-      })
-      .then((client) => {
-        clearTimeout(timer);
-        resolve(client);
-      })
-      .catch((err) => {
-        clearTimeout(timer);
-        reject(
-          new AppError(
-            503,
-            'SOAP_UNAVAILABLE',
-            `Rental pricing SOAP service is currently unavailable: ${err?.message || 'Connection refused'}`,
-          ),
-        );
-      });
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new AppError(504, 'SOAP_TIMEOUT', TIMEOUT_MESSAGE)), ms);
   });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+// Cached client so the WSDL is fetched once instead of on every request.
+let clientPromise: Promise<soap.Client> | null = null;
+let clientKey = '';
+
+function getClient(): Promise<soap.Client> {
+  const wsdlUrl = getSoapWsdlUrl();
+  const endpoint = getSoapEndpointUrl();
+  const timeoutMs = getTimeoutMs();
+  const key = `${wsdlUrl}|${endpoint}`;
+
+  if (!clientPromise || clientKey !== key) {
+    clientKey = key;
+    const created = withTimeout(
+      soap.createClientAsync(wsdlUrl, {
+        endpoint,
+        wsdl_options: { timeout: timeoutMs },
+      }),
+      timeoutMs,
+    ).catch((err: any) => {
+      clientPromise = null; // allow a retry on the next request
+      if (err instanceof AppError) throw err;
+      console.warn('[soapClient] WSDL load failed:', err?.message);
+      throw new AppError(503, 'SOAP_UNAVAILABLE', UNAVAILABLE_MESSAGE);
+    });
+    clientPromise = created;
+  }
+  return clientPromise;
+}
+
+function mapSoapError(err: any): AppError {
+  if (err instanceof AppError) return err;
+
+  const fault = err?.root?.Envelope?.Body?.Fault;
+  if (fault) {
+    const code = String(fault.faultcode ?? fault.Code?.Value ?? '');
+    const text = String(fault.faultstring ?? fault.Reason?.Text ?? 'SOAP fault');
+    if (/client|sender/i.test(code)) {
+      return new AppError(400, 'SOAP_CLIENT_FAULT', text);
+    }
+    console.warn('[soapClient] server fault:', text);
+    return new AppError(502, 'SOAP_SERVER_FAULT', 'Pricing service failed to process the request.');
+  }
+
+  if (['ECONNREFUSED', 'ENOTFOUND', 'ECONNRESET'].includes(err?.code)) {
+    clientPromise = null;
+    return new AppError(503, 'SOAP_UNAVAILABLE', UNAVAILABLE_MESSAGE);
+  }
+  if (['ECONNABORTED', 'ETIMEDOUT'].includes(err?.code)) {
+    return new AppError(504, 'SOAP_TIMEOUT', TIMEOUT_MESSAGE);
+  }
+
+  console.warn('[soapClient] invocation error:', err?.message);
+  return new AppError(502, 'SOAP_INVOCATION_ERROR', 'Pricing service error.');
+}
+
+function num(value: unknown, field: string): number {
+  const n = Number(value);
+  if (value === undefined || value === null || !Number.isFinite(n)) {
+    throw new AppError(502, 'SOAP_BAD_RESPONSE', `Pricing service returned an invalid ${field}.`);
+  }
+  return n;
 }
 
 export async function invokeSoapCalculateRentalCost(input: {
@@ -72,69 +118,73 @@ export async function invokeSoapCalculateRentalCost(input: {
   promoCode?: string;
 }): Promise<SoapRentalCostResult> {
   const start = Date.now();
-  const client = await createClientWithTimeout();
+  const client = await getClient();
+  const ms = getTimeoutMs();
 
   try {
-    const [result] = await client.CalculateRentalCostAsync({
-      dailyRate: input.dailyRate,
-      rentalDays: input.rentalDays,
-      baseDeposit: input.baseDeposit ?? 0,
-      categoryName: input.categoryName ?? '',
-      promoCode: input.promoCode ?? '',
-    });
-
-    const soapDurationMs = Date.now() - start;
+    const [result, rawResponse, , rawRequest] = await withTimeout<SoapCallResult>(
+      (client as any).CalculateRentalCostAsync(
+        {
+          dailyRate: input.dailyRate,
+          rentalDays: input.rentalDays,
+          baseDeposit: input.baseDeposit ?? 0,
+          categoryName: input.categoryName ?? '',
+          promoCode: input.promoCode ?? '',
+        },
+        { timeout: ms },
+      ),
+      ms,
+    );
 
     return {
-      dailyRate: Number(result.dailyRate),
-      rentalDays: Number(result.rentalDays),
-      rentalCharge: Number(result.rentalCharge),
-      serviceFee: Number(result.serviceFee),
-      subtotal: Number(result.subtotal),
-      discount: Number(result.discount),
-      discountReason: String(result.discountReason || 'No discount applicable'),
-      securityDeposit: Number(result.securityDeposit),
-      totalAmount: Number(result.totalAmount),
-      currency: String(result.currency || 'LKR'),
-      soapDurationMs,
-      soapRequestXml: client.lastRequest || '',
-      soapResponseXml: client.lastResponse || '',
+      dailyRate: num(result?.dailyRate, 'dailyRate'),
+      rentalDays: num(result?.rentalDays, 'rentalDays'),
+      rentalCharge: num(result?.rentalCharge, 'rentalCharge'),
+      serviceFee: num(result?.serviceFee, 'serviceFee'),
+      subtotal: num(result?.subtotal, 'subtotal'),
+      discount: num(result?.discount, 'discount'),
+      discountReason: String(result?.discountReason || 'No discount applicable'),
+      securityDeposit: num(result?.securityDeposit, 'securityDeposit'),
+      totalAmount: num(result?.totalAmount, 'totalAmount'),
+      currency: String(result?.currency || 'LKR'),
+      soapDurationMs: Date.now() - start,
+      soapRequestXml: String(rawRequest ?? ''),
+      soapResponseXml: String(rawResponse ?? ''),
       soapEndpoint: getSoapEndpointUrl(),
     };
-  } catch (err: any) {
-    if (err instanceof AppError) throw err;
-    const faultText =
-      err?.root?.Envelope?.Body?.Fault?.Reason?.Text ||
-      err?.root?.Envelope?.Body?.Fault?.faultstring ||
-      err?.message ||
-      'SOAP invocation failed';
-
-    if (String(faultText).toLowerCase().includes('invalid')) {
-      throw new AppError(400, 'SOAP_CLIENT_FAULT', String(faultText));
-    }
-
-    throw new AppError(503, 'SOAP_INVOCATION_ERROR', `SOAP pricing error: ${faultText}`);
+  } catch (err) {
+    throw mapSoapError(err);
   }
 }
 
 export async function invokeSoapGetPricingPolicy() {
   const start = Date.now();
-  const client = await createClientWithTimeout();
-  const [result] = await client.GetPricingPolicyAsync({});
-  return {
-    policy: {
-      currency: String(result.currency),
-      serviceFeeRate: Number(result.serviceFeeRate),
-      weeklyDiscountRate: Number(result.weeklyDiscountRate),
-      longTermDiscountRate: Number(result.longTermDiscountRate),
-      defaultDepositPercent: Number(result.defaultDepositPercent),
-      supportedPromoCodes: String(result.supportedPromoCodes),
-      policyVersion: String(result.policyVersion),
-    },
-    soapDurationMs: Date.now() - start,
-    soapRequestXml: client.lastRequest || '',
-    soapResponseXml: client.lastResponse || '',
-    soapEndpoint: getSoapEndpointUrl(),
-    wsdlUrl: getSoapWsdlUrl(),
-  };
+  const client = await getClient();
+  const ms = getTimeoutMs();
+
+  try {
+    const [result, rawResponse, , rawRequest] = await withTimeout<SoapCallResult>(
+      (client as any).GetPricingPolicyAsync({}, { timeout: ms }),
+      ms,
+    );
+
+    return {
+      policy: {
+        currency: String(result?.currency ?? 'LKR'),
+        serviceFeeRate: num(result?.serviceFeeRate, 'serviceFeeRate'),
+        weeklyDiscountRate: num(result?.weeklyDiscountRate, 'weeklyDiscountRate'),
+        longTermDiscountRate: num(result?.longTermDiscountRate, 'longTermDiscountRate'),
+        defaultDepositPercent: num(result?.defaultDepositPercent, 'defaultDepositPercent'),
+        supportedPromoCodes: String(result?.supportedPromoCodes ?? ''),
+        policyVersion: String(result?.policyVersion ?? ''),
+      },
+      soapDurationMs: Date.now() - start,
+      soapRequestXml: String(rawRequest ?? ''),
+      soapResponseXml: String(rawResponse ?? ''),
+      soapEndpoint: getSoapEndpointUrl(),
+      wsdlUrl: getSoapWsdlUrl(),
+    };
+  } catch (err) {
+    throw mapSoapError(err);
+  }
 }

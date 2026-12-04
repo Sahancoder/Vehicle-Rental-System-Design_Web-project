@@ -24,6 +24,9 @@ export async function computeAuthoritativeQuote(input: {
     input.returnDate,
   );
 
+  // "summer10 " and "SUMMER10" must behave the same.
+  const promoCode = input.promoCode?.trim().toUpperCase() || undefined;
+
   const vehicle = await prisma.vehicle.findUnique({
     where: { id: input.vehicleId },
     include: { category: true },
@@ -33,13 +36,28 @@ export async function computeAuthoritativeQuote(input: {
     throw new AppError(404, 'VEHICLE_NOT_FOUND', 'Vehicle not found.');
   }
 
+  // Deactivated vehicles (soft-deleted by the vehicles module) cannot be quoted.
+  // Keep only the check that matches your Prisma schema, then drop the `as any` cast.
+  if ((vehicle as any).status === 'INACTIVE' || (vehicle as any).isActive === false) {
+    throw new AppError(409, 'VEHICLE_UNAVAILABLE', 'This vehicle is not available for rental.');
+  }
+
   const soapResult = await invokeSoapCalculateRentalCost({
     dailyRate: vehicle.dailyRate,
     rentalDays,
     baseDeposit: vehicle.securityDeposit,
     categoryName: vehicle.category.name,
-    promoCode: input.promoCode,
+    promoCode,
   });
+
+  // The SOAP service must agree with our own validated rental duration.
+  if (soapResult.rentalDays !== rentalDays) {
+    throw new AppError(
+      502,
+      'SOAP_BAD_RESPONSE',
+      'Pricing service returned an unexpected rental duration.',
+    );
+  }
 
   return {
     vehicleId: vehicle.id,

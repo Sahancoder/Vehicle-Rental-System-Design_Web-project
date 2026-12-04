@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   calculateRentalDays,
   formatLkr,
@@ -77,5 +77,145 @@ describe('SOAP Pricing Engine Unit Tests', () => {
     const policy = getPricingPolicy();
     expect(policy.currency).toBe('LKR');
     expect(policy.serviceFeeRate).toBeGreaterThan(0);
+  });
+
+  it('charges dailyRate × days for a same-day (1 day) rental with no discount', () => {
+    const res = calculateRentalCost({ dailyRate: 1000000, rentalDays: 1 });
+    expect(res.rentalCharge).toBe(1000000);
+    expect(res.discount).toBe(0);
+  });
+
+  it('gives no automatic discount at 6 days', () => {
+    const d = calculateDiscount({ rentalCharge: 6000000, rentalDays: 6 });
+    expect(d.discountAmount).toBe(0);
+  });
+
+  it('keeps the 10% weekly discount at 13 days', () => {
+    const d = calculateDiscount({ rentalCharge: 13000000, rentalDays: 13 });
+    expect(d.discountAmount).toBe(1300000);
+  });
+
+  it('gives the 15% long-term discount at exactly 14 days', () => {
+    const d = calculateDiscount({ rentalCharge: 14000000, rentalDays: 14 });
+    expect(d.discountAmount).toBe(2100000);
+  });
+
+  it('ignores an unknown promo code', () => {
+    const d = calculateDiscount({ rentalCharge: 3000000, rentalDays: 3, promoCode: 'FAKE99' });
+    expect(d.discountAmount).toBe(0);
+  });
+
+  it('rejects zero and negative rental days', () => {
+    expect(() => calculateRentalCost({ dailyRate: 1000000, rentalDays: 0 })).toThrow();
+    expect(() => calculateRentalCost({ dailyRate: 1000000, rentalDays: -2 })).toThrow();
+  });
+
+  it('rejects a zero or non-numeric dailyRate', () => {
+    expect(() => calculateRentalCost({ dailyRate: 0, rentalDays: 3 })).toThrow();
+    expect(() => calculateRentalCost({ dailyRate: NaN, rentalDays: 3 })).toThrow();
+  });
+});
+
+const soapMocks = vi.hoisted(() => ({ calc: vi.fn() }));
+
+vi.mock('soap', () => ({
+  default: {
+    createClientAsync: vi.fn(async () => ({
+      CalculateRentalCostAsync: soapMocks.calc,
+      GetPricingPolicyAsync: vi.fn(),
+    })),
+  },
+}));
+
+vi.mock('../../apps/backend/src/config/env.js', () => ({
+  env: {
+    SOAP_WSDL_URL: 'http://localhost:5001/soap/rental?wsdl',
+    SOAP_SERVICE_URL: 'http://localhost:5001/soap/rental',
+    SOAP_TIMEOUT_MS: 50,
+  },
+}));
+
+describe('SOAP Client Error Mapping & num() Validation', () => {
+  const input = { dailyRate: 1000000, rentalDays: 3 };
+  const goodResult = {
+    dailyRate: 1000000, rentalDays: 3, rentalCharge: 3000000, serviceFee: 150000,
+    subtotal: 3150000, discount: 0, discountReason: '', securityDeposit: 500000,
+    totalAmount: 3650000, currency: 'LKR',
+  };
+
+  async function load() {
+    vi.resetModules();
+    return import('../../apps/backend/src/modules/pricing/soapClient.js');
+  }
+
+  beforeEach(() => soapMocks.calc.mockReset());
+
+  it('returns numeric fields and raw XML on success', async () => {
+    soapMocks.calc.mockResolvedValue([goodResult, '<res/>', undefined, '<req/>']);
+    const { invokeSoapCalculateRentalCost } = await load();
+    const r = await invokeSoapCalculateRentalCost(input);
+    expect(r.totalAmount).toBe(3650000);
+    expect(r.soapRequestXml).toBe('<req/>');
+    expect(r.soapResponseXml).toBe('<res/>');
+  });
+
+  it('converts numeric strings from the SOAP response into numbers', async () => {
+    soapMocks.calc.mockResolvedValue([{ ...goodResult, totalAmount: '3650000' }, '<res/>', undefined, '<req/>']);
+    const { invokeSoapCalculateRentalCost } = await load();
+    const r = await invokeSoapCalculateRentalCost(input);
+    expect(r.totalAmount).toBe(3650000);
+  });
+
+  it('maps a Client fault to 400', async () => {
+    soapMocks.calc.mockRejectedValue({
+      root: { Envelope: { Body: { Fault: { faultcode: 'soap:Client', faultstring: 'Invalid rate' } } } },
+    });
+    const { invokeSoapCalculateRentalCost } = await load();
+    await expect(invokeSoapCalculateRentalCost(input)).rejects.toMatchObject({
+      statusCode: 400, code: 'SOAP_CLIENT_FAULT',
+    });
+  });
+
+  it('maps a Server fault to 502 without leaking its text', async () => {
+    soapMocks.calc.mockRejectedValue({
+      root: { Envelope: { Body: { Fault: { faultcode: 'soap:Server', faultstring: 'db at 10.0.0.5 failed' } } } },
+    });
+    const { invokeSoapCalculateRentalCost } = await load();
+    const err: any = await invokeSoapCalculateRentalCost(input).catch((e) => e);
+    expect(err.statusCode).toBe(502);
+    expect(err.message).not.toContain('10.0.0.5');
+  });
+
+  it('maps ECONNREFUSED to 503', async () => {
+    soapMocks.calc.mockRejectedValue({ code: 'ECONNREFUSED' });
+    const { invokeSoapCalculateRentalCost } = await load();
+    await expect(invokeSoapCalculateRentalCost(input)).rejects.toMatchObject({
+      statusCode: 503, code: 'SOAP_UNAVAILABLE',
+    });
+  });
+
+  it('maps a hung call to 504', async () => {
+    soapMocks.calc.mockReturnValue(new Promise(() => {}));
+    const { invokeSoapCalculateRentalCost } = await load();
+    await expect(invokeSoapCalculateRentalCost(input)).rejects.toMatchObject({
+      statusCode: 504, code: 'SOAP_TIMEOUT',
+    });
+  });
+
+  it('rejects a response with a missing numeric field as 502', async () => {
+    const { totalAmount, ...incomplete } = goodResult;
+    soapMocks.calc.mockResolvedValue([incomplete, '<res/>', undefined, '<req/>']);
+    const { invokeSoapCalculateRentalCost } = await load();
+    await expect(invokeSoapCalculateRentalCost(input)).rejects.toMatchObject({
+      statusCode: 502, code: 'SOAP_BAD_RESPONSE',
+    });
+  });
+
+  it('rejects a non-numeric field (num() check) as 502', async () => {
+    soapMocks.calc.mockResolvedValue([{ ...goodResult, totalAmount: 'abc' }, '<res/>', undefined, '<req/>']);
+    const { invokeSoapCalculateRentalCost } = await load();
+    await expect(invokeSoapCalculateRentalCost(input)).rejects.toMatchObject({
+      statusCode: 502, code: 'SOAP_BAD_RESPONSE',
+    });
   });
 });
