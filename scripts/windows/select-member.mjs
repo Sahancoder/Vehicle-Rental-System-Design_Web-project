@@ -12,15 +12,19 @@ const cwd = process.env.DRIVEGO_GIT_CWD || rootDir;
 const teamConfig = JSON.parse(fs.readFileSync(path.join(rootDir, 'config', 'team.json'), 'utf8'));
 const memberId = process.argv[2];
 
-function git(args, allowFail = false) {
+function git(args, allowFail = false, options = {}) {
   try {
     return execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 10 * 1024 * 1024,
+      ...options,
     }).trim();
   } catch (err) {
     if (allowFail) return null;
+    const stdout = err.stdout?.toString?.().trim?.() || '';
+    if (stdout && err.code === 'ENOBUFS') return stdout;
     throw new Error(err.stderr?.toString()?.trim() || err.message);
   }
 }
@@ -155,13 +159,12 @@ async function main() {
   console.log('====================================================');
 
   const isRepo = git(['rev-parse', '--is-inside-work-tree'], true);
-  if (isRepo !== 'true') {
+  const repoRoot = git(['rev-parse', '--show-toplevel'], true);
+  const sameRepo = repoRoot && path.resolve(repoRoot) === path.resolve(rootDir);
+  if (isRepo !== 'true' || !sameRepo) {
     bootstrapZipRepository(member);
   } else {
-    const status = execFileSync('git', ['status', '--porcelain', '-uall'], {
-      cwd,
-      encoding: 'utf8',
-    }).trimEnd();
+    const status = git(['status', '--porcelain', '-uall'], false, { maxBuffer: 50 * 1024 * 1024 });
     const currentBranch = git(['rev-parse', '--abbrev-ref', 'HEAD'], true) || '';
 
     if (status && currentBranch !== member.branch) {
