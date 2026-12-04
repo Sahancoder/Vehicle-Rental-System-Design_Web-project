@@ -128,26 +128,30 @@ adminRouter.patch('/maintenance/:id/status', async (req: AuthenticatedRequest, r
 adminRouter.get('/reports', async (_req, res, next) => {
   try {
     await expireStalePendingBookings();
+    // Infer each groupBy selection before the queries enter the transaction tuple.
+    const bookingsByStatusQuery = prisma.booking.groupBy({
+      by: ['bookingStatus'],
+      orderBy: { bookingStatus: 'asc' },
+      _count: { id: true },
+      _sum: { totalAmount: true },
+    });
+    const paymentsByMethodQuery = prisma.payment.groupBy({
+      by: ['method', 'status'],
+      orderBy: [{ method: 'asc' }, { status: 'asc' }],
+      _count: { id: true },
+      _sum: { amount: true },
+    });
+    const topVehiclesQuery = prisma.booking.groupBy({
+      by: ['vehicleId'],
+      _count: { id: true },
+      _sum: { totalAmount: true },
+      orderBy: [{ _count: { id: 'desc' } }, { vehicleId: 'asc' }],
+      take: 5,
+    });
     const [bookingsByStatus, paymentsByMethod, topVehicles] = await prisma.$transaction([
-      prisma.booking.groupBy({
-        by: ['bookingStatus'],
-        orderBy: { bookingStatus: 'asc' },
-        _count: { id: true },
-        _sum: { totalAmount: true },
-      }),
-      prisma.payment.groupBy({
-        by: ['method', 'status'],
-        orderBy: [{ method: 'asc' }, { status: 'asc' }],
-        _count: { id: true },
-        _sum: { amount: true },
-      }),
-      prisma.booking.groupBy({
-        by: ['vehicleId'],
-        _count: { id: true },
-        _sum: { totalAmount: true },
-        orderBy: [{ _count: { id: 'desc' } }, { vehicleId: 'asc' }],
-        take: 5,
-      }),
+      bookingsByStatusQuery,
+      paymentsByMethodQuery,
+      topVehiclesQuery,
     ]);
 
     const vehicleIds = topVehicles.map((t) => t.vehicleId);
