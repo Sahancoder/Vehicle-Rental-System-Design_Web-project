@@ -10,7 +10,13 @@ export function AdminPaymentsPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
-  const { data: payments, isLoading, isError, error, refetch } = useQuery({
+  const {
+    data: payments,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ['admin', 'payments'],
     queryFn: async () => (await apiRequest<PaymentDto[]>('/admin/payments')).data,
   });
@@ -22,7 +28,7 @@ export function AdminPaymentsPage() {
       toast('Pending payment verified and booking confirmed.', 'success');
       queryClient.invalidateQueries({ queryKey: ['admin'] });
     },
-    onError: (err: any) => toast(err?.message || 'Unable to verify payment.', 'error'),
+    onError: (err: Error) => toast(err.message || 'Unable to verify payment.', 'error'),
   });
 
   if (isLoading) return <div className="card h-64 animate-pulse bg-slate-200" />;
@@ -47,7 +53,14 @@ export function AdminPaymentsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {(payments || []).map((p) => (
+            {payments?.length === 0 && (
+              <tr>
+                <td colSpan={7} className="px-4 py-3 text-slate-500">
+                  No payments recorded.
+                </td>
+              </tr>
+            )}
+            {payments?.map((p) => (
               <tr key={p.id} className="hover:bg-slate-50">
                 <td className="px-4 py-3 font-mono text-xs font-semibold">{p.paymentReference}</td>
                 <td className="px-4 py-3 text-xs">
@@ -66,6 +79,7 @@ export function AdminPaymentsPage() {
                   {p.status === 'PENDING' && (
                     <button
                       type="button"
+                      disabled={verifyMutation.isPending}
                       onClick={() => verifyMutation.mutate(p.id)}
                       className="btn-primary px-2.5 py-1 text-xs"
                     >

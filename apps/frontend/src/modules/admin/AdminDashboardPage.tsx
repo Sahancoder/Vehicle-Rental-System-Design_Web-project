@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   Activity,
+  Flag,
 } from 'lucide-react';
 import {
   BarChart,
@@ -16,6 +17,7 @@ import {
   XAxis,
   YAxis,
   Tooltip,
+  Legend,
   ResponsiveContainer,
   PieChart,
   Pie,
@@ -24,6 +26,14 @@ import {
 import { formatColomboDate, formatLkr, type AdminDashboardDto } from '@drivego/shared';
 import { apiRequest } from '../../services/api';
 import { ErrorState, StatusBadge } from '../../components/UiPrimitives';
+
+const monthLabel = new Intl.DateTimeFormat('en-LK', { month: 'short', timeZone: 'UTC' });
+const compactLkr = new Intl.NumberFormat('en-LK', {
+  style: 'currency',
+  currency: 'LKR',
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
 
 const PIE_COLORS = ['#0f1c3f', '#6d28d9', '#3556a4', '#8b5cf6', '#059669'];
 
@@ -46,12 +56,15 @@ export function AdminDashboardPage() {
     { label: 'Customers', value: data.stats.totalCustomers, icon: Users },
     { label: 'Pending Bookings', value: data.stats.pendingBookings, icon: Clock },
     { label: 'Confirmed Bookings', value: data.stats.confirmedBookings, icon: CalendarCheck },
+    { label: 'Completed Bookings', value: data.stats.completedBookings, icon: Flag },
     {
       label: 'Simulated Revenue',
       value: formatLkr(data.stats.simulatedRevenue),
       icon: Wallet,
     },
   ];
+
+  const fleetSlices = data.categoryDistribution.filter(({ count }) => count > 0);
 
   return (
     <div className="space-y-6">
@@ -70,47 +83,65 @@ export function AdminDashboardPage() {
         })}
       </div>
 
-      {/* Charts */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="card p-5">
-          <h2 className="mb-4 text-sm font-bold text-navy-900">
-            Monthly Bookings Trend (Database Driven)
-          </h2>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data.monthlyTrends}>
-                <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Bar dataKey="bookings" fill="#6d28d9" radius={[6, 6, 0, 0]} name="Bookings" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+        {(
+          [
+            { key: 'bookings', title: 'Monthly Bookings', color: '#6d28d9' },
+            { key: 'revenue', title: 'Monthly Simulated Revenue', color: '#059669' },
+          ] as const
+        ).map(({ key, title, color }) => (
+          <section key={key} className="card min-w-0 p-5" aria-label={title}>
+            <h2 className="mb-4 text-sm font-bold text-navy-900">{title}</h2>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.monthlyTrends}>
+                  <XAxis
+                    dataKey="month"
+                    tick={{ fontSize: 12 }}
+                    tickFormatter={(month: string) =>
+                      monthLabel.format(new Date(`${month}-01T00:00:00Z`))
+                    }
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    tick={{ fontSize: 12 }}
+                    tickFormatter={
+                      key === 'revenue'
+                        ? (cents: number) => compactLkr.format(cents / 100)
+                        : undefined
+                    }
+                    width={key === 'revenue' ? 85 : 40}
+                  />
+                  <Tooltip
+                    formatter={(value: number) => (key === 'revenue' ? formatLkr(value) : value)}
+                  />
+                  <Bar dataKey={key} fill={color} radius={[6, 6, 0, 0]} name={title} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+        ))}
 
-        <div className="card p-5">
+        <section className="card min-w-0 p-5 lg:col-span-2" aria-label="Fleet by Category">
           <h2 className="mb-4 text-sm font-bold text-navy-900">Fleet by Category</h2>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={data.categoryDistribution}
-                  dataKey="count"
-                  nameKey="category"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={85}
-                  label={({ name, value }) => `${name}: ${value}`}
-                >
-                  {data.categoryDistribution.map((_, idx) => (
-                    <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+          {fleetSlices.length === 0 ? (
+            <p className="text-sm text-slate-500">No vehicles in the fleet.</p>
+          ) : (
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={fleetSlices} dataKey="count" nameKey="category" outerRadius={85} label>
+                    {fleetSlices.map(({ category }, index) => (
+                      <Cell key={category} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </section>
       </div>
 
       {/* Recent Reservations */}
@@ -131,6 +162,13 @@ export function AdminDashboardPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
+              {data.recentReservations.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-5 py-4 text-slate-500">
+                    No reservations yet.
+                  </td>
+                </tr>
+              )}
               {data.recentReservations.map((b) => (
                 <tr key={b.id} className="hover:bg-slate-50">
                   <td className="px-5 py-3 font-mono text-xs font-semibold text-navy-900">

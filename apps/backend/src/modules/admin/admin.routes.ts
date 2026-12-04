@@ -1,11 +1,33 @@
 import { Router } from 'express';
-import { maintenanceSchema, parseUtcDate } from '@drivego/shared';
+import { MAINTENANCE_STATUSES, USER_STATUSES, maintenanceSchema } from '@drivego/shared';
 import { prisma } from '../../database/prisma.js';
 import { requireAuth, requireRole, type AuthenticatedRequest } from '../../middleware/auth.js';
 import { validateBody } from '../../middleware/errorHandler.js';
 import { AppError, sendSuccess } from '../../utils/errors.js';
-import { writeAuditLog } from '../../utils/audit.js';
 import { expireStalePendingBookings } from '../availability/availability.service.js';
+
+import { getAdminDashboard } from './admin.dashboard.js';
+import {
+  createMaintenance,
+  listMaintenance,
+  updateMaintenanceStatus,
+} from './admin.maintenance.js';
+
+function parseStatus<T extends string>(value: unknown, allowed: readonly T[]): T {
+  const normalized = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  const status = allowed.find((candidate) => candidate === normalized);
+  if (!status)
+    throw new AppError(400, 'INVALID_STATUS', `Status must be one of: ${allowed.join(', ')}.`);
+  return status;
+}
+
+function decodeMetadata(value: string | null): unknown {
+  try {
+    return value ? JSON.parse(value) : null;
+  } catch {
+    return null;
+  }
+}
 
 export const adminRouter = Router();
 
@@ -13,100 +35,7 @@ adminRouter.use(requireAuth, requireRole('ADMIN'));
 
 adminRouter.get('/dashboard', async (_req, res, next) => {
   try {
-    await expireStalePendingBookings();
-
-    const [
-      totalVehicles,
-      activeVehicles,
-      maintenanceVehicles,
-      currentlyRentedBookings,
-      totalCustomers,
-      pendingBookings,
-      confirmedBookings,
-      completedBookings,
-      paidPayments,
-      allBookings,
-      categories,
-      recentReservations,
-    ] = await Promise.all([
-      prisma.vehicle.count(),
-      prisma.vehicle.count({ where: { status: 'ACTIVE' } }),
-      prisma.vehicle.count({ where: { status: 'MAINTENANCE' } }),
-      prisma.booking.findMany({
-        where: { bookingStatus: 'ACTIVE' },
-        select: { vehicleId: true },
-        distinct: ['vehicleId'],
-      }),
-      prisma.user.count({ where: { role: 'CUSTOMER' } }),
-      prisma.booking.count({ where: { bookingStatus: 'PENDING_PAYMENT' } }),
-      prisma.booking.count({ where: { bookingStatus: 'CONFIRMED' } }),
-      prisma.booking.count({ where: { bookingStatus: 'COMPLETED' } }),
-      prisma.payment.aggregate({
-        where: { status: 'PAID' },
-        _sum: { amount: true },
-      }),
-      prisma.booking.findMany({
-        select: { createdAt: true, totalAmount: true, paymentStatus: true },
-        orderBy: { createdAt: 'asc' },
-      }),
-      prisma.vehicleCategory.findMany({
-        include: { _count: { select: { vehicles: true } } },
-        orderBy: { name: 'asc' },
-      }),
-      prisma.booking.findMany({
-        take: 8,
-        orderBy: { createdAt: 'desc' },
-        include: {
-          customer: { select: { id: true, fullName: true, email: true, phone: true } },
-          vehicle: {
-            select: {
-              id: true,
-              brand: true,
-              model: true,
-              year: true,
-              registrationNumber: true,
-              imageUrl: true,
-            },
-          },
-        },
-      }),
-    ]);
-
-    // Aggregate monthly trends from actual DB bookings
-    const monthlyMap = new Map<string, { month: string; bookings: number; revenue: number }>();
-    for (const b of allBookings) {
-      const key = b.createdAt.toISOString().slice(0, 7); // YYYY-MM
-      const entry = monthlyMap.get(key) || { month: key, bookings: 0, revenue: 0 };
-      entry.bookings += 1;
-      if (b.paymentStatus === 'PAID') {
-        entry.revenue += Math.round(b.totalAmount / 100);
-      }
-      monthlyMap.set(key, entry);
-    }
-
-    const monthlyTrends = Array.from(monthlyMap.values()).slice(-6);
-
-    const categoryDistribution = categories.map((c) => ({
-      category: c.name,
-      count: c._count.vehicles,
-    }));
-
-    return sendSuccess(res, {
-      stats: {
-        totalVehicles,
-        activeVehicles,
-        currentlyRentedVehicles: currentlyRentedBookings.length,
-        maintenanceVehicles,
-        totalCustomers,
-        pendingBookings,
-        confirmedBookings,
-        completedBookings,
-        simulatedRevenue: paidPayments._sum.amount || 0,
-      },
-      monthlyTrends,
-      categoryDistribution,
-      recentReservations,
-    });
+    return sendSuccess(res, await getAdminDashboard());
   } catch (err) {
     next(err);
   }
@@ -127,7 +56,7 @@ adminRouter.get('/customers', async (_req, res, next) => {
         updatedAt: true,
         _count: { select: { bookings: true } },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
     return sendSuccess(res, customers);
   } catch (err) {
@@ -137,21 +66,23 @@ adminRouter.get('/customers', async (_req, res, next) => {
 
 adminRouter.patch('/customers/:id/status', async (req: AuthenticatedRequest, res, next) => {
   try {
-    const status = String(req.body.status || '').toUpperCase();
-    if (!['ACTIVE', 'SUSPENDED'].includes(status)) {
-      throw new AppError(400, 'INVALID_STATUS', 'Status must be ACTIVE or SUSPENDED.');
-    }
-    const customer = await prisma.user.update({
-      where: { id: String(req.params.id) },
-      data: { status },
-      select: { id: true, fullName: true, email: true, status: true },
-    });
-    await writeAuditLog({
-      userId: req.currentUser!.id,
-      action: 'CUSTOMER_STATUS_UPDATED',
-      entityType: 'User',
-      entityId: customer.id,
-      metadata: { status },
+    const status = parseStatus(req.body?.status, USER_STATUSES);
+    const customer = await prisma.$transaction(async (tx) => {
+      const customer = await tx.user.update({
+        where: { id: String(req.params.id), role: 'CUSTOMER' },
+        data: { status },
+        select: { id: true, fullName: true, email: true, status: true },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: req.currentUser!.id,
+          action: 'CUSTOMER_STATUS_UPDATED',
+          entityType: 'User',
+          entityId: customer.id,
+          metadata: JSON.stringify({ status }),
+        },
+      });
+      return customer;
     });
     return sendSuccess(res, customer, 200, undefined, 'Customer status updated.');
   } catch (err) {
@@ -161,13 +92,7 @@ adminRouter.patch('/customers/:id/status', async (req: AuthenticatedRequest, res
 
 adminRouter.get('/maintenance', async (_req, res, next) => {
   try {
-    const records = await prisma.maintenance.findMany({
-      include: {
-        vehicle: { select: { id: true, brand: true, model: true, registrationNumber: true } },
-      },
-      orderBy: { startDate: 'desc' },
-    });
-    return sendSuccess(res, records);
+    return sendSuccess(res, await listMaintenance());
   } catch (err) {
     next(err);
   }
@@ -178,40 +103,7 @@ adminRouter.post(
   validateBody(maintenanceSchema),
   async (req: AuthenticatedRequest, res, next) => {
     try {
-      const startDate = parseUtcDate(req.body.startDate);
-      const endDate = parseUtcDate(req.body.endDate);
-      if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || startDate >= endDate) {
-        throw new AppError(400, 'INVALID_DATES', 'Maintenance start date must be before end date.');
-      }
-
-      const record = await prisma.maintenance.create({
-        data: {
-          vehicleId: req.body.vehicleId,
-          startDate,
-          endDate,
-          reason: req.body.reason,
-          status: req.body.status || 'SCHEDULED',
-        },
-        include: {
-          vehicle: { select: { id: true, brand: true, model: true, registrationNumber: true } },
-        },
-      });
-
-      if (record.status === 'IN_PROGRESS') {
-        await prisma.vehicle.update({
-          where: { id: req.body.vehicleId },
-          data: { status: 'MAINTENANCE' },
-        });
-      }
-
-      await writeAuditLog({
-        userId: req.currentUser!.id,
-        action: 'MAINTENANCE_CREATED',
-        entityType: 'Maintenance',
-        entityId: record.id,
-        metadata: { vehicleId: record.vehicleId, status: record.status },
-      });
-
+      const record = await createMaintenance(req.body, req.currentUser!.id);
       return sendSuccess(res, record, 201, undefined, 'Maintenance record created.');
     } catch (err) {
       next(err);
@@ -221,41 +113,12 @@ adminRouter.post(
 
 adminRouter.patch('/maintenance/:id/status', async (req: AuthenticatedRequest, res, next) => {
   try {
-    const status = String(req.body.status || '').toUpperCase();
-    if (!['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].includes(status)) {
-      throw new AppError(400, 'INVALID_STATUS', 'Invalid maintenance status.');
-    }
-    const record = await prisma.maintenance.update({
-      where: { id: String(req.params.id) },
-      data: { status },
-      include: { vehicle: true },
-    });
-
-    if (status === 'IN_PROGRESS') {
-      await prisma.vehicle.update({
-        where: { id: record.vehicleId },
-        data: { status: 'MAINTENANCE' },
-      });
-    } else if (status === 'COMPLETED' || status === 'CANCELLED') {
-      const otherInProgress = await prisma.maintenance.count({
-        where: { vehicleId: record.vehicleId, status: 'IN_PROGRESS' },
-      });
-      if (otherInProgress === 0 && record.vehicle.status === 'MAINTENANCE') {
-        await prisma.vehicle.update({
-          where: { id: record.vehicleId },
-          data: { status: 'ACTIVE' },
-        });
-      }
-    }
-
-    await writeAuditLog({
-      userId: req.currentUser!.id,
-      action: 'MAINTENANCE_STATUS_UPDATED',
-      entityType: 'Maintenance',
-      entityId: record.id,
-      metadata: { status },
-    });
-
+    const status = parseStatus(req.body?.status, MAINTENANCE_STATUSES);
+    const record = await updateMaintenanceStatus(
+      String(req.params.id),
+      status,
+      req.currentUser!.id,
+    );
     return sendSuccess(res, record, 200, undefined, 'Maintenance status updated.');
   } catch (err) {
     next(err);
@@ -264,14 +127,17 @@ adminRouter.patch('/maintenance/:id/status', async (req: AuthenticatedRequest, r
 
 adminRouter.get('/reports', async (_req, res, next) => {
   try {
-    const [bookingsByStatus, paymentsByMethod, topVehicles] = await Promise.all([
+    await expireStalePendingBookings();
+    const [bookingsByStatus, paymentsByMethod, topVehicles] = await prisma.$transaction([
       prisma.booking.groupBy({
         by: ['bookingStatus'],
+        orderBy: { bookingStatus: 'asc' },
         _count: { id: true },
         _sum: { totalAmount: true },
       }),
       prisma.payment.groupBy({
         by: ['method', 'status'],
+        orderBy: [{ method: 'asc' }, { status: 'asc' }],
         _count: { id: true },
         _sum: { amount: true },
       }),
@@ -279,7 +145,7 @@ adminRouter.get('/reports', async (_req, res, next) => {
         by: ['vehicleId'],
         _count: { id: true },
         _sum: { totalAmount: true },
-        orderBy: { _count: { id: 'desc' } },
+        orderBy: [{ _count: { id: 'desc' } }, { vehicleId: 'asc' }],
         take: 5,
       }),
     ]);
@@ -317,20 +183,26 @@ adminRouter.get('/reports', async (_req, res, next) => {
 
 adminRouter.get('/audit-logs', async (req, res, next) => {
   try {
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit || 50)));
+    const rawLimit = req.query.limit;
+    if (
+      rawLimit !== undefined &&
+      (typeof rawLimit !== 'string' ||
+        !/^-?\d+$/.test(rawLimit) ||
+        !Number.isSafeInteger(Number(rawLimit)))
+    ) {
+      throw new AppError(400, 'INVALID_LIMIT', 'Audit log limit must be a whole number.');
+    }
+    const limit = Math.min(100, Math.max(1, Number(rawLimit ?? 50)));
     const logs = await prisma.auditLog.findMany({
       take: limit,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
         user: { select: { id: true, fullName: true, email: true, role: true } },
       },
     });
     return sendSuccess(
       res,
-      logs.map((l) => ({
-        ...l,
-        metadata: l.metadata ? JSON.parse(l.metadata) : null,
-      })),
+      logs.map((log) => ({ ...log, metadata: decodeMetadata(log.metadata) })),
     );
   } catch (err) {
     next(err);
