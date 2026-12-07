@@ -7,21 +7,30 @@ import { apiRequest } from '../../services/api';
 import { useToast } from '../../hooks/useToast';
 import { ConfirmDialog, ErrorState, StatusBadge } from '../../components/UiPrimitives';
 
+import { AdminPagination } from './AdminPagination';
+
 export function AdminVehiclesPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [page, setPage] = useState(1);
   const [deleteTarget, setDeleteTarget] = useState<VehicleDto | null>(null);
 
-  const { data: vehicles, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['admin', 'vehicles'],
-    queryFn: async () => (await apiRequest<VehicleDto[]>('/vehicles?limit=50')).data,
+  const {
+    data: result,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ['admin', 'vehicles', page],
+    queryFn: async () => apiRequest<VehicleDto[]>(`/vehicles?limit=50&page=${page}`),
   });
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => apiRequest(`/vehicles/${id}`, { method: 'DELETE' }),
     onSuccess: (res) => {
       toast(res.message || 'Vehicle removed/deactivated.', 'success');
-      queryClient.invalidateQueries({ queryKey: ['admin', 'vehicles'] });
+      queryClient.invalidateQueries({ queryKey: ['admin'] });
       queryClient.invalidateQueries({ queryKey: ['vehicles'] });
       setDeleteTarget(null);
     },
@@ -58,7 +67,14 @@ export function AdminVehiclesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {(vehicles || []).map((v) => (
+              {result?.data.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-3 text-slate-500">
+                    No vehicles found.
+                  </td>
+                </tr>
+              )}
+              {result?.data.map((v) => (
                 <tr key={v.id} className="hover:bg-slate-50">
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-3">
@@ -108,6 +124,11 @@ export function AdminVehiclesPage() {
             </tbody>
           </table>
         </div>
+        <AdminPagination
+          page={page}
+          totalPages={result?.meta?.totalPages ?? 0}
+          onChange={setPage}
+        />
       </div>
 
       <ConfirmDialog

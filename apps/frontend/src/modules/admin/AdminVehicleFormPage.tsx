@@ -90,7 +90,7 @@ export function AdminVehicleFormPage() {
         await apiRequest('/vehicles', { method: 'POST', body: payload });
         toast('Vehicle added to fleet.', 'success');
       }
-      queryClient.invalidateQueries({ queryKey: ['admin', 'vehicles'] });
+      queryClient.invalidateQueries({ queryKey: ['admin'] });
       queryClient.invalidateQueries({ queryKey: ['vehicles'] });
       navigate('/admin/vehicles');
     } catch (err: any) {

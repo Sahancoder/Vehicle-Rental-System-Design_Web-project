@@ -5,19 +5,26 @@ import { apiRequest } from '../../services/api';
 import { useToast } from '../../hooks/useToast';
 import { ErrorState, StatusBadge } from '../../components/UiPrimitives';
 
+import { AdminPagination } from './AdminPagination';
+
 export function AdminBookingsPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState('');
 
-  const { data: bookings, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['admin', 'bookings', statusFilter],
-    queryFn: async () =>
-      (
-        await apiRequest<BookingDto[]>(
-          `/admin/bookings${statusFilter ? `?status=${statusFilter}` : ''}`,
-        )
-      ).data,
+  const {
+    data: result,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ['admin', 'bookings', statusFilter, page],
+    queryFn: () =>
+      apiRequest<BookingDto[]>(
+        `/admin/bookings?limit=25&page=${page}${statusFilter ? `&status=${statusFilter}` : ''}`,
+      ),
   });
 
   const statusMutation = useMutation({
@@ -39,7 +46,10 @@ export function AdminBookingsPage() {
         <h2 className="text-xl font-bold text-navy-900">Booking Management</h2>
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
           className="input-field w-48"
         >
           <option value="">All Statuses</option>
@@ -67,7 +77,14 @@ export function AdminBookingsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {(bookings || []).map((b) => (
+              {result?.data.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-4 py-3 text-slate-500">
+                    No bookings found.
+                  </td>
+                </tr>
+              )}
+              {result?.data.map((b) => (
                 <tr key={b.id} className="hover:bg-slate-50">
                   <td className="px-4 py-3 font-mono text-xs font-semibold text-navy-900">
                     {b.bookingReference}
@@ -125,6 +142,11 @@ export function AdminBookingsPage() {
             </tbody>
           </table>
         </div>
+        <AdminPagination
+          page={page}
+          totalPages={result?.meta?.totalPages ?? 0}
+          onChange={setPage}
+        />
       </div>
     </div>
   );

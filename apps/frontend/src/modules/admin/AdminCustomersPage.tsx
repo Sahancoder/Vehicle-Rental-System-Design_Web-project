@@ -29,7 +29,7 @@ export function AdminCustomersPage() {
       apiRequest(`/admin/customers/${id}/status`, { method: 'PATCH', body: { status } }),
     onSuccess: () => {
       toast('Customer status updated.', 'success');
-      queryClient.invalidateQueries({ queryKey: ['admin', 'customers'] });
+      queryClient.invalidateQueries({ queryKey: ['admin'] });
     },
     onError: (err: any) => toast(err?.message || 'Unable to update customer.', 'error'),
   });
